@@ -17,10 +17,10 @@
     "fmt": "vp fmt .",
     "check:dead-code": "knip",
     "verify": "knip && vp check . && vp pack",
-    "verify:binary": "node scripts/verify-dist.mjs binary",
-    "verify:dist": "node scripts/verify-dist.mjs app",
+    "verify:binary": "node scripts/verify-dist.mts binary",
+    "verify:dist": "node scripts/verify-dist.mts app",
     "dist": "vp pack && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
-    "downloadBinary": "node scripts/download-binary.mjs"
+    "downloadBinary": "node scripts/download-binary.mts"
   },
   "dependencies": {
     "@putdotio/api-client": "^8.49.0",
@@ -98,7 +98,7 @@
     },
     "publish": {
       "provider": "github",
-      "releaseType": "release"
+      "releaseType": "draft"
     }
   }
 }
