@@ -34,4 +34,4 @@ pnpm exec vp run verify
 
 ## Release Setup
 
-Pushing a `v*` tag triggers the `release` job in [`build.yml`](./.github/workflows/build.yml), which lists the required repository secrets. `MAC_CERTS` must hold a base64-encoded Developer ID Application `.p12` certificate (renewed every 5 years).
+Pushing a `v*` tag triggers the `release` job in [`build.yml`](./.github/workflows/build.yml), which reads signing, notarization, and Sentry secrets from the `release` GitHub Environment (`v*` tags only). `MAC_CERTS` holds a base64-encoded Developer ID Application `.p12` certificate.
