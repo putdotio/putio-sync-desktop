@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
-import { hostname, platform } from "node:os";
+import { hostname } from "node:os";
 import path from "node:path";
 
 import PutioAPI from "@putdotio/api-client";
@@ -47,7 +47,15 @@ if (sentryDsn) {
   });
 }
 
+let isQuitting = false;
+
 async function quitApp() {
+  if (isQuitting) {
+    return;
+  }
+
+  isQuitting = true;
+
   if (sentryDsn) {
     await closeSentry(2000);
   }
@@ -82,7 +90,7 @@ const authParams = new URLSearchParams({
 });
 
 const authURL = `https://api.put.io/v2/oauth2/authenticate?${authParams.toString()}`;
-const exe = platform() === "win32" ? "putio-sync.exe" : "putio-sync";
+const exe = process.platform === "win32" ? "putio-sync.exe" : "putio-sync";
 const binFile = path.join(binPath, exe);
 const configPathResult = spawnSync(binFile, ["-print-config-path"], { encoding: "utf8" });
 
@@ -277,11 +285,17 @@ async function startApp() {
         return;
       }
 
+      const chunks: Array<Buffer> = [];
+
       response.on("data", (chunk) => {
+        chunks.push(chunk);
+      });
+
+      response.on("end", () => {
         let raw: unknown;
 
         try {
-          raw = JSON.parse(String(chunk));
+          raw = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         } catch {
           return;
         }
@@ -311,10 +325,19 @@ async function startApp() {
 
   const child = spawn(binFile, [], { env, stdio: ["ignore", "ignore", "pipe"] });
 
-  app.once("before-quit", () => {
+  const killChild = () => {
     if (!child.killed) {
       child.kill("SIGKILL");
     }
+  };
+
+  app.once("before-quit", killChild);
+
+  child.on("error", (err) => {
+    log.error(`Failed to spawn ${binFile}:`, err);
+    clearInterval(timer);
+    app.off("before-quit", killChild);
+    void quitApp();
   });
 
   let lastStderrLine = "";
@@ -327,6 +350,7 @@ async function startApp() {
   const handleChildClose = async (code: number | null) => {
     log.error(`child process exited with code ${code}`);
     clearInterval(timer);
+    app.off("before-quit", killChild);
 
     switch (code) {
       case exitCodeConfigError: {

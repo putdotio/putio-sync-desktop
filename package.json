@@ -17,6 +17,8 @@
     "fmt": "vp fmt .",
     "check:dead-code": "knip",
     "verify": "knip && vp check . && vp pack",
+    "verify:binary": "node scripts/verify-dist.mjs binary",
+    "verify:dist": "node scripts/verify-dist.mjs app",
     "dist": "vp pack && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
     "downloadBinary": "node scripts/download-binary.mjs"
   },
@@ -39,11 +41,14 @@
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "packageManager": "pnpm@12.24.0",
   "build": {
     "appId": "io.put.sync.desktop",
     "productName": "Putio Sync",
-    "copyright": "Copyright © 2020 Putio Internet Hizmetleri AS",
+    "copyright": "Copyright © put.io",
     "directories": {
       "output": "release"
     },

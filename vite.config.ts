@@ -44,6 +44,6 @@ export default defineConfig({
     target: "node24",
   },
   staged: {
-    "*.{js,ts,tsx,mjs,cjs,mts,cts}": "vp check --fix",
+    "*.{js,ts,tsx,mjs,cjs,mts,cts,json,yml,yaml}": "pnpm exec vp check --fix",
   },
 });
