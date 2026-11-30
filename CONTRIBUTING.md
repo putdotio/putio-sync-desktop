@@ -2,42 +2,36 @@
 
 ## Setup
 
-Use the Node version in [`.node-version`](./.node-version) and pnpm (`packageManager` in [`package.json`](./package.json)):
+Use the Node version in [`.node-version`](./.node-version), then install dependencies and the tracked Git hooks. Pre-push runs the same `verify` gate as CI.
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
+pnpm exec vp config
 ```
 
 ## Run Locally
 
-Download the latest [`putio-sync`](https://github.com/putdotio/putio-sync) binary first (pass `GH_TOKEN` if you hit the unauthenticated GitHub API rate limit):
+Download the latest [`putio-sync`](https://github.com/putdotio/putio-sync) binary first (set `GH_TOKEN` when hitting the unauthenticated GitHub API rate limit):
 
 ```bash
-pnpm downloadBinary
-pnpm dev
+pnpm exec vp run downloadBinary
+pnpm exec vp run dev
 ```
 
 Build an unsigned local installer:
 
 ```bash
-pnpm dist
+pnpm exec vp run dist
 ```
 
 ## Checks
 
-Run the verification gate before opening or updating a pull request:
+Run the `verify` script in [`package.json`](./package.json) before opening or updating a pull request:
 
 ```bash
-pnpm verify
+pnpm exec vp run verify
 ```
-
-This runs formatting (`oxfmt`), type-aware linting (`oxlint` with `@uinaf/oxlint-config`), TypeScript type checking (`tsc`), dead-code analysis (`knip`), and the `esbuild` bundle.
 
 ## Release Setup
 
-Pushing a `v*` tag triggers the `release` job in [`.github/workflows/build.yml`](./.github/workflows/build.yml). Maintainers keep these repository secrets configured:
-
-- `MAC_CERTS`: base64-encoded Developer ID Application `.p12` certificate.
-- `MAC_CERTS_PASSWORD`: password for `MAC_CERTS`.
-- `API_KEY`, `API_KEY_ID`, `API_KEY_ISSUER_ID`: App Store Connect API key credentials for `notarytool` notarization.
-- `SENTRY_DSN`: Sentry DSN baked into release builds.
+Pushing a `v*` tag triggers the `release` job in [`build.yml`](./.github/workflows/build.yml), which lists the required repository secrets. `MAC_CERTS` must hold a base64-encoded Developer ID Application `.p12` certificate (renewed every 5 years).
