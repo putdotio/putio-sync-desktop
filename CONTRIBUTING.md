@@ -5,7 +5,7 @@
 Use the Node version in [`.node-version`](./.node-version), then install dependencies and the tracked Git hooks. Pre-push runs the same `verify` gate as CI.
 
 ```bash
-pnpm exec vp install
+pnpm install --frozen-lockfile
 pnpm exec vp config
 ```
 

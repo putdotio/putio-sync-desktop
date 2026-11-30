@@ -8,7 +8,7 @@
 
 ## Commands
 
-- Setup, worktrees included: `pnpm exec vp install`, then `pnpm exec vp config`.
+- Setup, worktrees included: `pnpm install --frozen-lockfile`, then `pnpm exec vp config`.
 - Gate: `pnpm exec vp run verify`
 - Binary fetch: `pnpm exec vp run downloadBinary` (uses `GH_TOKEN` / `GITHUB_TOKEN` when set; `PUTIO_SYNC_VERSION` overrides the tag)
 - Local unsigned package: `pnpm exec vp run dist`
