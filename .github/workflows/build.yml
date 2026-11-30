@@ -17,7 +17,7 @@ permissions: {}
 
 jobs:
   verify:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 15
     permissions:
       contents: read
@@ -59,9 +59,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - os: macos-latest
             platform: mac
-          - os: windows-2022
+          - os: windows-2025
             platform: win
 
     steps:
@@ -120,9 +120,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - os: macos-latest
             platform: mac
-          - os: windows-2022
+          - os: windows-2025
             platform: win
 
     steps:
