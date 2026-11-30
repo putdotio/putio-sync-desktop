@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/main/index.ts", "scripts/*.mjs"],
+  "entry": ["src/main/index.ts", "scripts/*.mts"],
   "ignoreBinaries": ["file", "lipo"],
   "ignoreDependencies": ["vite"]
 }

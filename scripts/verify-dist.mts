@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
-const REQUIRED_ARCHS = ["x86_64", "arm64"];
+const REQUIRED_ARCHS = ["x86_64", "arm64"] as const;
 
-function collectExecutables(dir, results = []) {
+function collectExecutables(dir: string, results: Array<string> = []): Array<string> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const fullPath = path.join(dir, entry.name);
 
@@ -26,7 +26,7 @@ function collectExecutables(dir, results = []) {
   return results;
 }
 
-function assertUniversal(filePath, required) {
+function assertUniversal(filePath: string, required: boolean): boolean {
   const fileInfo = execFileSync("file", ["-b", filePath], { encoding: "utf8" });
 
   if (!fileInfo.includes("Mach-O")) {

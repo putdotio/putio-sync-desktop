@@ -13,7 +13,7 @@ const LatestReleaseSchema = z.object({
   tag_name: z.string().startsWith("v"),
 });
 
-async function getLatestVersion() {
+async function getLatestVersion(): Promise<string> {
   if (process.env.PUTIO_SYNC_VERSION) {
     return process.env.PUTIO_SYNC_VERSION.replace(/^v/, "");
   }
@@ -21,11 +21,11 @@ async function getLatestVersion() {
   const url = `https://api.github.com/repos/${REPO}/releases/latest`;
   console.log(`Getting latest release from: ${url}`);
 
-  const headers = { "User-Agent": "putio-sync-desktop" };
+  const headers = new Headers({ "User-Agent": "putio-sync-desktop" });
   const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
 
   if (token) {
-    headers.Authorization = `Bearer ${token}`;
+    headers.set("Authorization", `Bearer ${token}`);
   }
 
   const response = await fetch(url, { headers });
@@ -41,7 +41,7 @@ async function getLatestVersion() {
   return data.tag_name.slice(1);
 }
 
-async function fetchChecksums(version) {
+async function fetchChecksums(version: string): Promise<Map<string, string>> {
   const url = `https://github.com/${REPO}/releases/download/v${version}/checksums.txt`;
   const response = await fetch(url);
 
@@ -50,7 +50,7 @@ async function fetchChecksums(version) {
   }
 
   const text = await response.text();
-  const checksums = new Map();
+  const checksums = new Map<string, string>();
 
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -61,7 +61,7 @@ async function fetchChecksums(version) {
 
     const match = /^([0-9a-f]{64})\s+(.+)$/i.exec(trimmed);
 
-    if (match) {
+    if (match?.[1] && match[2]) {
       checksums.set(match[2], match[1].toLowerCase());
     }
   }
@@ -69,7 +69,12 @@ async function fetchChecksums(version) {
   return checksums;
 }
 
-async function downloadAndVerify(version, filename, checksums, destDir) {
+async function downloadAndVerify(
+  version: string,
+  filename: string,
+  checksums: ReadonlyMap<string, string>,
+  destDir: string,
+): Promise<string> {
   const expected = checksums.get(filename);
 
   if (!expected) {
@@ -98,7 +103,7 @@ async function downloadAndVerify(version, filename, checksums, destDir) {
   return archivePath;
 }
 
-function extractBinary(archivePath, extractDir, binaryName) {
+function extractBinary(archivePath: string, extractDir: string, binaryName: string): string {
   mkdirSync(extractDir, { recursive: true });
   execFileSync("tar", ["-xf", archivePath, "-C", extractDir, binaryName], { stdio: "inherit" });
 

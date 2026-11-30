@@ -7,10 +7,12 @@ const TAP_REPO = "putdotio/homebrew-tap";
 const CASK_PATH = "Casks/putio-sync-desktop.rb";
 
 const AssetSchema = z.object({
-  browser_download_url: z.string().url(),
+  browser_download_url: z.url(),
   digest: z.string().nullable().optional(),
   name: z.string(),
 });
+
+type ReleaseAsset = z.infer<typeof AssetSchema>;
 
 const ReleaseSchema = z.object({
   assets: z.array(AssetSchema),
@@ -22,21 +24,27 @@ const ContentsSchema = z.object({
   sha: z.string(),
 });
 
-function githubHeaders(token) {
-  const headers = {
+type UpdateContentsPayload = {
+  content: string;
+  message: string;
+  sha?: string;
+};
+
+function githubHeaders(token: string | undefined): Headers {
+  const headers = new Headers({
     Accept: "application/vnd.github+json",
     "User-Agent": "putio-sync-desktop",
     "X-GitHub-Api-Version": "2022-11-28",
-  };
+  });
 
   if (token) {
-    headers.Authorization = `Bearer ${token}`;
+    headers.set("Authorization", `Bearer ${token}`);
   }
 
   return headers;
 }
 
-async function resolveAssetSha256(asset) {
+async function resolveAssetSha256(asset: ReleaseAsset): Promise<string> {
   if (asset.digest?.startsWith("sha256:")) {
     return asset.digest.slice("sha256:".length).toLowerCase();
   }
@@ -52,7 +60,7 @@ async function resolveAssetSha256(asset) {
   return createHash("sha256").update(buffer).digest("hex");
 }
 
-function renderCask(version, assetName, sha256) {
+function renderCask(version: string, assetName: string, sha256: string): string {
   const urlTemplate = assetName.replaceAll(version, "#{version}");
 
   return [
@@ -89,7 +97,7 @@ const dryRun = args.includes("--dry-run");
 const rawTag = args.find((arg) => !arg.startsWith("--")) ?? process.env.RELEASE_TAG;
 
 if (!rawTag) {
-  throw new Error("Usage: node scripts/update-homebrew-cask.mjs <vX.Y.Z> [--dry-run]");
+  throw new Error("Usage: node scripts/update-homebrew-cask.mts <vX.Y.Z> [--dry-run]");
 }
 
 const tag = rawTag.startsWith("v") ? rawTag : `v${rawTag}`;
@@ -131,7 +139,7 @@ if (!tapToken) {
 const contentsUrl = `https://api.github.com/repos/${TAP_REPO}/contents/${CASK_PATH}`;
 const existingResponse = await fetch(contentsUrl, { headers: githubHeaders(tapToken) });
 
-let existingSha;
+let existingSha: string | undefined;
 
 if (existingResponse.status === 200) {
   const existing = ContentsSchema.parse(await existingResponse.json());
@@ -149,7 +157,7 @@ if (existingResponse.status === 200) {
   );
 }
 
-const payload = {
+const payload: UpdateContentsPayload = {
   content: Buffer.from(caskContent, "utf8").toString("base64"),
   message: `chore: update putio-sync-desktop cask to ${tag}`,
 };
@@ -158,12 +166,13 @@ if (existingSha) {
   payload.sha = existingSha;
 }
 
+const updateHeaders = githubHeaders(tapToken);
+
+updateHeaders.set("Content-Type", "application/json");
+
 const updateResponse = await fetch(contentsUrl, {
   body: JSON.stringify(payload),
-  headers: {
-    ...githubHeaders(tapToken),
-    "Content-Type": "application/json",
-  },
+  headers: updateHeaders,
   method: "PUT",
 });
 
