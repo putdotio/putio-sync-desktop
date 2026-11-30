@@ -1,0 +1,30 @@
+# Agent Guidelines
+
+## Repo
+
+- `putio-sync-desktop` is the Electron menubar wrapper around [`putio-sync`](https://github.com/putdotio/putio-sync) for macOS (`universal`) and Windows (`x64`) users.
+- Sync engine logic belongs in `putdotio/putio-sync`, not here.
+- [`README.md`](./README.md) is for end users; [`CONTRIBUTING.md`](./CONTRIBUTING.md) is for contributors.
+
+## Commands
+
+- Setup: `pnpm install`
+- Gate: `pnpm verify`
+- Binary fetch: `pnpm downloadBinary` (uses `GH_TOKEN` / `GITHUB_TOKEN` when set; `PUTIO_SYNC_VERSION` overrides the tag)
+- Local unsigned package: `pnpm dist`
+
+## Proof
+
+- Docs or config only: `pnpm verify`.
+- App or packaging changes: `pnpm verify`, `pnpm downloadBinary`, `pnpm dist`, and verify every Mach-O binary in `release/mac-universal/Putio Sync.app` is `x86_64 arm64` with `lipo -info`.
+
+## Hazards
+
+- On macOS, Electron resolves `app.getPath("userData")` from the OS user database rather than `$HOME`. Launching a packaged build locally writes to `~/Library/Application Support/putio-sync-desktop/` and sets a login item on first run; clean both up after smoke testing.
+- `package.json` `build.files` excludes Sentry's unused build-time `@oxc-parser` bindings so `@electron/universal` does not fail on host-only `.node` files.
+- Releases trigger only on `v*` tags and require valid `MAC_CERTS` (5-year Apple Developer ID expiry) and App Store Connect `API_KEY*` secrets.
+
+## Delivery
+
+- Pull requests target `master`.
+- Tagging `v*` publishes GitHub Release artifacts and auto-update manifests (`latest-mac.yml`, `latest.yml`).

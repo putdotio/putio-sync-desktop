@@ -1,17 +1,17 @@
-import * as esbuild from 'esbuild'
+import { build } from "esbuild";
 
-const sentryDsn = process.env.SENTRY_DSN ?? process.env.ELECTRON_WEBPACK_APP_SENTRY_DSN ?? ''
+const sentryDsn = process.env.SENTRY_DSN ?? process.env.ELECTRON_WEBPACK_APP_SENTRY_DSN ?? "";
 
-await esbuild.build({
-  entryPoints: ['src/main/index.ts'],
-  outfile: 'dist/main/index.js',
+await build({
   bundle: true,
-  packages: 'external',
-  platform: 'node',
-  format: 'cjs',
-  target: 'node24',
-  sourcemap: true,
   define: {
-    'process.env.SENTRY_DSN': JSON.stringify(sentryDsn)
-  }
-})
+    "process.env.SENTRY_DSN": JSON.stringify(sentryDsn),
+  },
+  entryPoints: ["src/main/index.ts"],
+  format: "cjs",
+  outfile: "dist/main/index.js",
+  packages: "external",
+  platform: "node",
+  sourcemap: true,
+  target: "node24",
+});

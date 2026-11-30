@@ -3,3 +3,6 @@ allowBuilds:
   esbuild: true
   electron-winstaller: false
   es5-ext: false
+minimumReleaseAgeExclude:
+  - "@putdotio/*"
+  - "@uinaf/*"

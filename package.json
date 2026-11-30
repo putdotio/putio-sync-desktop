@@ -15,8 +15,11 @@
     "dev": "pnpm compile && electron .",
     "compile": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint src scripts",
-    "verify": "pnpm lint && pnpm typecheck && pnpm compile",
+    "lint": "oxlint --type-aware",
+    "fmt": "oxfmt src scripts oxlint.config.mts",
+    "fmt:check": "oxfmt --check src scripts oxlint.config.mts",
+    "check:dead-code": "knip",
+    "verify": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm check:dead-code && pnpm compile",
     "dist": "pnpm compile && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
     "downloadBinary": "node scripts/download-binary.mjs"
   },
@@ -82,14 +85,19 @@
     "electron-log": "^5.4.4",
     "electron-settings": "^4.0.4",
     "electron-updater": "^6.8.11",
-    "tus-js-client": "^4.3.1"
+    "tus-js-client": "^4.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",
+    "@uinaf/oxlint-config": "^1.0.5",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "knip": "^6.49.0",
+    "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
+    "tsrs": "7.1.0-beta.tsrs6",
     "typescript": "^7.0.2"
   }
 }

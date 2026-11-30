@@ -1,24 +1,44 @@
-# putio-sync-desktop
+<div align="center">
+  <p>
+    <img src="https://static.put.io/images/putio-boncuk.png" width="72" alt="put.io">
+  </p>
 
-putio-sync-desktop is a menubar application for MacOS and Windows operation systems that wraps [putio-sync](https://github.com/putdotio/putio-sync) binary.
+  <h1>Putio Sync</h1>
 
-## Install (MacOS)
+  <p>Menubar desktop app for macOS and Windows that syncs a local folder with put.io</p>
 
-- Download **DMG** file from [latest release](https://github.com/putdotio/putio-sync-desktop/releases/latest)
-- Open downloaded DMG
-- Drag the application to your *Applications* folder
-- Launch *Putio Sync* from your *Applications* folder
+  <p>
+    <a href="https://github.com/putdotio/putio-sync-desktop/actions/workflows/build.yml?query=branch%3Amaster" style="text-decoration:none;"><img src="https://img.shields.io/github/actions/workflow/status/putdotio/putio-sync-desktop/build.yml?branch=master&style=flat&label=ci&colorA=000000&colorB=000000" alt="CI"></a>
+    <a href="https://github.com/putdotio/putio-sync-desktop/releases/latest" style="text-decoration:none;"><img src="https://img.shields.io/github/v/release/putdotio/putio-sync-desktop?style=flat&label=release&colorA=000000&colorB=000000" alt="Latest release"></a>
+    <a href="https://github.com/putdotio/putio-sync-desktop/blob/master/LICENSE" style="text-decoration:none;"><img src="https://img.shields.io/github/license/putdotio/putio-sync-desktop?style=flat&label=license&colorA=000000&colorB=000000" alt="License"></a>
+  </p>
+</div>
 
-## Install (Windows)
+Wraps the [`putio-sync`](https://github.com/putdotio/putio-sync) binary with a system tray menu, OAuth login, drag-and-drop transfers, and automatic updates.
 
-- Download **EXE** file from [latest release](https://github.com/putdotio/putio-sync-desktop/releases/latest)
-- Launch the downloaded installer, it will install and lauch the application
+## Install
+
+### macOS
+
+Universal binary for Apple Silicon and Intel Macs.
+
+1. Download the `.dmg` file from the [latest release](https://github.com/putdotio/putio-sync-desktop/releases/latest).
+2. Open the DMG and drag **Putio Sync** into **Applications**.
+3. Launch **Putio Sync** from **Applications**.
+
+### Windows
+
+1. Download the `.exe` installer from the [latest release](https://github.com/putdotio/putio-sync-desktop/releases/latest).
+2. Run the installer to install and launch the app.
 
 ## Usage
 
-- On your first launch of the application, a login window will be opened. You need to enter your account credentials and give authorization to the application.
-- A folder named **putio-sync** will be created on your **$HOME** folder in your computer.
-- A folder named **putio-sync** will be created on your **put.io** account.
-- These two folders will be synced with 1 minute interval.
-- There is no configration that you can tweak for now.
-- You can open the log file by clicking the icon in system tray and selecting "Open log file" item.
+- On first launch, sign in to your put.io account in the login window to authorize the app.
+- The app creates a `putio-sync` folder in your home directory (`~/putio-sync`) and in your put.io account, then keeps them in sync.
+- Drop magnet links, HTTP(S) URLs, or `.torrent` files onto the tray icon to start transfers.
+- Click the tray icon to check sync status, toggle launch on startup, open the log file, log out, or quit.
+
+## Docs
+
+- [Contributing](./CONTRIBUTING.md)
+- [Security](https://github.com/putdotio/.github/blob/main/SECURITY.md)
