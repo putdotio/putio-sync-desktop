@@ -103,7 +103,7 @@ jobs:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     needs: [verify]
     concurrency:
-      group: release-${{ github.ref }}
+      group: release-${{ github.ref }}-${{ matrix.platform }}
       cancel-in-progress: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45

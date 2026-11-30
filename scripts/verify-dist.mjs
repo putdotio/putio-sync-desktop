@@ -26,10 +26,14 @@ function collectExecutables(dir, results = []) {
   return results;
 }
 
-function assertUniversal(filePath) {
+function assertUniversal(filePath, required) {
   const fileInfo = execFileSync("file", ["-b", filePath], { encoding: "utf8" });
 
   if (!fileInfo.includes("Mach-O")) {
+    if (required) {
+      throw new Error(`Expected Mach-O binary at ${filePath}, got: ${fileInfo.trim()}`);
+    }
+
     return false;
   }
 
@@ -52,7 +56,7 @@ const mode = process.argv[2] ?? "app";
 
 if (mode === "binary") {
   const binPath = path.join("static", "bin", "putio-sync");
-  assertUniversal(binPath);
+  assertUniversal(binPath, true);
 
   const version = execFileSync(binPath, ["-version"], { encoding: "utf8" }).trim();
   const configPath = execFileSync(binPath, ["-print-config-path"], { encoding: "utf8" }).trim();
@@ -69,13 +73,13 @@ if (mode === "binary") {
   const mainBin = path.join(appPath, "Contents", "MacOS", "Putio Sync");
   const syncBin = path.join(appPath, "Contents", "Resources", "static", "bin", "putio-sync");
 
-  assertUniversal(mainBin);
-  assertUniversal(syncBin);
+  assertUniversal(mainBin, true);
+  assertUniversal(syncBin, true);
 
   let checkedCount = 0;
 
   for (const executable of collectExecutables(appPath)) {
-    if (assertUniversal(executable)) {
+    if (assertUniversal(executable, false)) {
       checkedCount += 1;
     }
   }
