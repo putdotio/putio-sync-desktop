@@ -102,6 +102,7 @@ jobs:
   release:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     needs: [verify]
+    environment: release
     concurrency:
       group: release-${{ github.ref }}-${{ matrix.platform }}
       cancel-in-progress: false

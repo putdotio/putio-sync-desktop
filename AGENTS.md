@@ -22,9 +22,7 @@
 
 - On macOS, Electron resolves `app.getPath("userData")` from the OS user database, ignoring `$HOME`. Launching a packaged build locally writes to `~/Library/Application Support/putio-sync-desktop/` and registers a login item on first run; clean both up after smoke testing.
 - `package.json` `build.files` excludes Sentry's unused build-time `@oxc-parser` bindings so `@electron/universal` skips host-only `.node` files.
-- Releases run on `v*` tags and require valid `MAC_CERTS` (5-year Apple Developer ID expiry) and App Store Connect `API_KEY*` secrets.
 
 ## Delivery
 
 - Pull requests target `master`.
-- Tagging `v*` publishes GitHub Release artifacts and auto-update manifests (`latest-mac.yml`, `latest.yml`).
