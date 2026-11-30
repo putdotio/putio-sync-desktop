@@ -31,7 +31,3 @@ Run the `verify` script in [`package.json`](./package.json) before opening or up
 ```bash
 pnpm exec vp run verify
 ```
-
-## Release Setup
-
-Pushing a `v*` tag triggers the `release` job in [`build.yml`](./.github/workflows/build.yml), which reads signing, notarization, and Sentry secrets from the `release` GitHub Environment (`v*` tags only). `MAC_CERTS` holds a base64-encoded Developer ID Application `.p12` certificate.
