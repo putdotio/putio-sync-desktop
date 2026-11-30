@@ -49,6 +49,7 @@
     "appId": "io.put.sync.desktop",
     "productName": "Putio Sync",
     "copyright": "Copyright © put.io",
+    "artifactBuildCompleted": "./scripts/notarize-dmg.mts",
     "directories": {
       "output": "release"
     },
@@ -85,6 +86,9 @@
       "extendInfo": {
         "LSUIElement": 1
       }
+    },
+    "dmg": {
+      "writeUpdateInfo": false
     },
     "win": {
       "target": [
