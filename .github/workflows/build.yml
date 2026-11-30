@@ -21,12 +21,52 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      pull-requests: read
+    outputs:
+      package: ${{ steps.lanes.outputs.package }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Classify changed paths
+        id: filter
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: every
+          filters: |
+            all:
+              - '**'
+            package:
+              - '**'
+              - '!**/*.md'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/{pull_request_template.md,actionlint.yaml,zizmor.yml}'
+              - '!{LICENSE,renovate.json,knip.json,.vite-hooks/**}'
+
+      - name: Decide packaging lane
+        id: lanes
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          ALL_COUNT: ${{ steps.filter.outputs.all_count }}
+          PACKAGE_CHANGED: ${{ steps.filter.outputs.package }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "package=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$EVENT_NAME" == "pull_request" && "$ALL_COUNT" != "$PR_CHANGED_FILES" ]]; then
+            echo "package=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$PACKAGE_CHANGED" == "true" ]]; then
+            echo "package=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "package=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Vite+
         uses: ./.github/actions/setup-vp # zizmor: ignore[self-repository]
@@ -46,7 +86,8 @@ jobs:
         uses: putdotio/.github/.github/actions/scan@e07dede03892f9b80fec82bf38afcd5f76b763b0 # v2.3.3
 
   build:
-    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') && needs.verify.outputs.package == 'true' }}
+    needs: [verify]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:

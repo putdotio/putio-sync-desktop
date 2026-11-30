@@ -3,7 +3,7 @@
     <img src="https://static.put.io/images/putio-boncuk.png" width="72" alt="put.io">
   </p>
 
-  <h1>Putio Sync</h1>
+  <h1>putio-sync-desktop</h1>
 
   <p>Menubar desktop app for macOS and Windows that syncs a local folder with put.io</p>
 
