@@ -27,9 +27,7 @@ export default defineConfig({
   pack: {
     clean: true,
     define: {
-      "process.env.SENTRY_DSN": JSON.stringify(
-        process.env.SENTRY_DSN ?? process.env.ELECTRON_WEBPACK_APP_SENTRY_DSN ?? "",
-      ),
+      "process.env.SENTRY_DSN": JSON.stringify(process.env.SENTRY_DSN ?? ""),
     },
     deps: {
       neverBundle: ["electron"],

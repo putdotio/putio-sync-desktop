@@ -35,7 +35,7 @@ Universal binary for Apple Silicon and Intel Macs.
 
 - On first launch, sign in to your put.io account in the login window to authorize the app.
 - The app creates a `putio-sync` folder in your home directory (`~/putio-sync`) and in your put.io account, then keeps them in sync.
-- Drop magnet links, HTTP(S) URLs, or `.torrent` files onto the tray icon to start transfers.
+- Drop magnet links, HTTP or HTTPS URLs, or `.torrent` files onto the tray icon to start transfers.
 - Click the tray icon to check sync status, toggle launch on startup, open the log file, log out, or quit.
 
 ## Docs
