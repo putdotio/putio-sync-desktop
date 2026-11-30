@@ -17,6 +17,8 @@
     "fmt": "vp fmt .",
     "check:dead-code": "knip",
     "verify": "knip && vp check . && vp pack",
+    "verify:binary": "node scripts/verify-dist.mjs binary",
+    "verify:dist": "node scripts/verify-dist.mjs app",
     "dist": "vp pack && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
     "downloadBinary": "node scripts/download-binary.mjs"
   },

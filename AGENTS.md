@@ -16,7 +16,7 @@
 ## Proof
 
 - Docs or config only: `pnpm exec vp run verify`.
-- App or packaging changes: `pnpm exec vp run verify`, `pnpm exec vp run downloadBinary`, `pnpm exec vp run dist`, and verify every Mach-O binary in `release/mac-universal/Putio Sync.app` is `x86_64 arm64` with `lipo -info`.
+- App or packaging changes: `pnpm exec vp run verify`, `pnpm exec vp run downloadBinary`, `pnpm exec vp run verify:binary`, `pnpm exec vp run dist`, and `pnpm exec vp run verify:dist`.
 
 ## Hazards
 

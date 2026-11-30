@@ -86,11 +86,7 @@ jobs:
 
       - name: Verify universal putio-sync binary
         if: ${{ matrix.platform == 'mac' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          lipo -archs static/bin/putio-sync | grep -q 'x86_64'
-          lipo -archs static/bin/putio-sync | grep -q 'arm64'
+        run: vp run verify:binary
 
       - name: Package Electron app (unsigned)
         shell: bash
@@ -99,16 +95,9 @@ jobs:
           TARGET_PLATFORM: ${{ matrix.platform }}
         run: vp exec electron-builder "--$TARGET_PLATFORM" --publish never
 
-      - name: Verify universal macOS binaries
+      - name: Verify universal macOS app
         if: ${{ matrix.platform == 'mac' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          app="release/mac-universal/Putio Sync.app"
-          lipo -archs "$app/Contents/MacOS/Putio Sync" | grep -q 'x86_64'
-          lipo -archs "$app/Contents/MacOS/Putio Sync" | grep -q 'arm64'
-          lipo -archs "$app/Contents/Resources/static/bin/putio-sync" | grep -q 'x86_64'
-          lipo -archs "$app/Contents/Resources/static/bin/putio-sync" | grep -q 'arm64'
+        run: vp run verify:dist
 
   release:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
@@ -157,11 +146,7 @@ jobs:
 
       - name: Verify universal putio-sync binary
         if: ${{ matrix.platform == 'mac' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          lipo -archs static/bin/putio-sync | grep -q 'x86_64'
-          lipo -archs static/bin/putio-sync | grep -q 'arm64'
+        run: vp run verify:binary
 
       - name: Prepare Apple notarization key
         if: ${{ matrix.platform == 'mac' }}
