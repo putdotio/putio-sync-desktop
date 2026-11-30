@@ -1,79 +1,97 @@
-import { app, Menu, Tray, net, shell, dialog, BrowserWindow } from 'electron'
-import * as path from 'path'
-import { spawn, spawnSync } from 'child_process'
-import * as getPort from 'get-port'
-import * as log from 'electron-log'
-import * as os from 'os'
-import * as fs from 'fs'
+import { app, BrowserWindow, dialog, Menu, net, shell, Tray, type MenuItem } from 'electron'
+import { spawn, spawnSync } from 'node:child_process'
+import * as fs from 'node:fs'
+import * as nodeNet from 'node:net'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import PutioAPI from '@putdotio/api-client'
+import * as Sentry from '@sentry/electron/main'
+import log from 'electron-log/main'
 import settings from 'electron-settings'
 import { autoUpdater } from 'electron-updater'
-import * as Sentry from '@sentry/electron'
-import * as querystring from 'querystring'
-import PutioAPI from '@putdotio/api-client'
 import * as tus from 'tus-js-client'
 
-const isProduction = process.env.NODE_ENV === 'production'
+const isProduction = app.isPackaged
 
-// We initialize Sentry plugin first to capture all exceptions.
-const sentryDsn = process.env.ELECTRON_WEBPACK_APP_SENTRY_DSN
+const sentryDsn = process.env.SENTRY_DSN
 if (sentryDsn) {
-  log.info('Initializing Sentry') // This log is here to ensure that Sentry DSN is set by Webpack on build correctly.
+  log.info('Initializing Sentry')
   Sentry.init({ dsn: sentryDsn, debug: !isProduction })
 } else {
-  // Hooking to unhandledRejection event prevents Sentry from collecting them.
-  // Maybe this is a bug or I didn't understand how it works :(
   process.on('unhandledRejection', (reason, promise) => {
     log.error('Unhandled Rejection at:', promise, 'reason:', reason)
   })
 }
 
-// quitApp must be called instead of app.quit() to allow Sentry to flush queued events before exit.
 async function quitApp () {
   if (sentryDsn) await Sentry.close(2000)
   app.quit()
 }
 
-// Handle creating/removing shortcuts on Windows when installing/uninstalling.
-if (require('electron-squirrel-startup')) { // eslint-disable-line global-require
-  quitApp()
-}
-
-declare var __static: string
-// Filename must end in Template.png or dark-mode version won't work! Also include a @2x.png version for retina screens.
-const iconPath = path.join(__static, 'img', process.platform === 'win32' ? 'IconTemplate.ico' : 'IconTemplate.png')
+const staticPath = app.isPackaged
+  ? path.join(process.resourcesPath, 'static')
+  : path.join(app.getAppPath(), 'static')
+const iconPath = path.join(staticPath, 'img', process.platform === 'win32' ? 'IconTemplate.ico' : 'IconTemplate.png')
 const host = '127.0.0.1'
 const logPath = log.transports.file.getFile().path
-const binPath = path.join(__static, 'bin')
+const binPath = path.join(staticPath, 'bin')
 const exitCodeConfigError = 10
 const exitCodeAuthenticationError = 11
 const oauthClientID = 4865
-const authParams = {
+const authParams = new URLSearchParams({
   response_type: 'token',
-  client_id: oauthClientID,
+  client_id: String(oauthClientID),
   client_name: os.hostname(),
   redirect_uri: 'http://localhost',
-  isolated: true,
-  popup: true
-}
-const authURL = `https://api.put.io/v2/oauth2/authenticate?${querystring.stringify(authParams)}`
+  isolated: 'true',
+  popup: 'true'
+})
+const authURL = `https://api.put.io/v2/oauth2/authenticate?${authParams.toString()}`
 const exe = os.platform() === 'win32' ? 'putio-sync.exe' : 'putio-sync'
-const configPath = String(spawnSync(path.join(binPath, exe), ['-print-config-path']).stdout).trim()
+const binFile = path.join(binPath, exe)
+const configPathResult = spawnSync(binFile, ['-print-config-path'], { encoding: 'utf8' })
+if (configPathResult.error) {
+  log.error(`Failed to run ${binFile}:`, configPathResult.error)
+}
+const configPath = (configPathResult.stdout ?? '').trim()
 const API = new PutioAPI({ clientID: oauthClientID })
 const tusEndpoint = 'https://upload.put.io/files/'
 
-var isLoginWindowOpen = false
-var pendingUpdate = false
+let tray: Tray | null = null
+let isLoginWindowOpen = false
+let pendingUpdate = false
 
 log.info(`Starting putio-sync-desktop version: ${app.getVersion()}`)
 log.info(`Settings file: ${settings.file()}`)
 
+function getFreePort (listenHost: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = nodeNet.createServer()
+    server.unref()
+    server.on('error', reject)
+    server.listen(0, listenHost, () => {
+      const address = server.address()
+      if (!address || typeof address === 'string') {
+        server.close(() => reject(new Error('Failed to allocate ephemeral port')))
+        return
+      }
+      const { port } = address
+      server.close((err) => {
+        if (err) reject(err)
+        else resolve(port)
+      })
+    })
+  })
+}
+
 async function openConfig () {
-  // shell.openPath does not work if target does not exist
+  if (!configPath) return
+  fs.mkdirSync(path.dirname(configPath), { recursive: true })
   fs.closeSync(fs.openSync(configPath, 'a'))
   await shell.openPath(configPath)
 }
 
-function onAutoLaunchClick (menuItem: any) {
+function onAutoLaunchClick (menuItem: MenuItem) {
   app.setLoginItemSettings({ openAtLogin: menuItem.checked })
 }
 
@@ -83,8 +101,8 @@ function createMenu (syncStatus: string) {
     { label: syncStatus, id: 'syncStatus', enabled: false },
     { label: 'Launch on startup', id: 'autoLaunch', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: onAutoLaunchClick },
     { label: 'Open log file', click: () => { shell.openPath(logPath) } },
-    { label: 'Logout', click: async () => { await settings.unset('token'); quitApp() } },
-    { label: 'Quit', click: quitApp }
+    { label: 'Logout', click: async () => { await settings.unset('token'); await quitApp() } },
+    { label: 'Quit', click: () => { void quitApp() } }
   ])
 }
 
@@ -100,13 +118,13 @@ function onAppReady () {
   if (isProduction && !settings.getSync('setAutoLaunch')) {
     log.info('First run of the application. Setting app to launch on login.')
     app.setLoginItemSettings({ openAtLogin: true })
-    settings.set('setAutoLaunch', true)
+    void settings.set('setAutoLaunch', true)
   }
 
-  const tray = new Tray(iconPath)
+  tray = new Tray(iconPath)
   tray.setToolTip('Putio Sync')
   tray.setContextMenu(createMenu('Starting to sync...'))
-  tray.on('drop-text', async (event, text) => {
+  tray.on('drop-text', async (_event, text) => {
     log.debug('Text dropped on tray icon:', text)
     if (!API.token) {
       return
@@ -116,13 +134,10 @@ function onAppReady () {
       return
     }
     log.info('Adding transfer from:', text)
-    API.Transfers.Add({ url: text })
+    await API.Transfers.Add({ url: text })
   })
-  tray.on('drop-files', async (event, files) => {
-    if (!API.token) {
-      return
-    }
-    if (!files) {
+  tray.on('drop-files', async (_event, files) => {
+    if (!API.token || !files) {
       return
     }
     const fpath = files[0]
@@ -137,7 +152,7 @@ function onAppReady () {
     const file = fs.createReadStream(fpath)
     const size = fs.statSync(fpath).size
     log.info(`TUS uploading file: ${fpath}`)
-    var upload = new tus.Upload(file, {
+    const upload = new tus.Upload(file, {
       endpoint: tusEndpoint,
       metadata: {
         name: path.basename(fpath),
@@ -145,18 +160,18 @@ function onAppReady () {
       },
       uploadSize: size,
       headers: { authorization: `token ${API.token}` },
-      onError: function (error) { log.error(`TUS upload failed because: ${error}`) },
-      onProgress: function (bytesUploaded, bytesTotal) {
-        var percentage = (bytesUploaded / bytesTotal * 100).toFixed(2)
+      onError: (error) => { log.error(`TUS upload failed because: ${error}`) },
+      onProgress: (bytesUploaded, bytesTotal) => {
+        const percentage = (bytesUploaded / bytesTotal * 100).toFixed(2)
         log.info('TUS upload progress: ', bytesUploaded, bytesTotal, percentage + '%')
       },
-      onSuccess: function () { log.info(`File uploaded to: ${upload.url}`) }
+      onSuccess: () => { log.info(`File uploaded to: ${upload.url}`) }
     })
     upload.start()
   })
 
   async function startApp () {
-    const port = await getPort({ host: host })
+    const port = await getFreePort(host)
     const timer = setInterval(() => {
       const statusURL = `http://${host}:${port}/status`
       const request = net.request(statusURL)
@@ -165,15 +180,15 @@ function onAppReady () {
           return
         }
         response.on('data', (chunk) => {
-          let parsed = null
+          let parsed: unknown = null
           try {
             parsed = JSON.parse(String(chunk))
-          } catch (e) {
+          } catch {
             return
           }
-          // Menu contains an item that shows the current status of sync operation.
-          // Changing MenuItem titles is not allowed. That's why always a new Menu is created.
-          tray.setContextMenu(createMenu(parsed.status))
+          if (typeof parsed === 'object' && parsed !== null && 'status' in parsed && typeof parsed.status === 'string') {
+            tray?.setContextMenu(createMenu(parsed.status))
+          }
         })
       })
       request.on('error', (error) => {
@@ -182,12 +197,17 @@ function onAppReady () {
       request.end()
     }, 1000)
 
-    const env = Object.create(process.env)
-    env.PUTIO_Password = `token/${await settings.get('token')}`
-    env.PUTIO_Server = host + ':' + port
-    const child = spawn(path.join(binPath, exe), [], { stdio: ['ignore', 'ignore', 'pipe'], env: env })
-    app.once('before-quit', () => { child.kill('SIGKILL') })
-    var lastStderrLine = ''
+    const token = await settings.get('token')
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      PUTIO_Password: `token/${typeof token === 'string' ? token : ''}`,
+      PUTIO_Server: `${host}:${port}`
+    }
+    const child = spawn(binFile, [], { stdio: ['ignore', 'ignore', 'pipe'], env })
+    app.once('before-quit', () => {
+      if (!child.killed) child.kill('SIGKILL')
+    })
+    let lastStderrLine = ''
     child.stderr.on('data', (data) => {
       lastStderrLine = String(data).trim()
       log.info(lastStderrLine)
@@ -197,8 +217,8 @@ function onAppReady () {
       clearInterval(timer)
       switch (code) {
         case exitCodeConfigError: {
-          if (!fs.existsSync(configPath)) {
-            // Put default config file with some placeholders.
+          if (configPath && !fs.existsSync(configPath)) {
+            fs.mkdirSync(path.dirname(configPath), { recursive: true })
             fs.writeFileSync(configPath, 'username = ""\npassword = ""\n')
           }
           dialog.showMessageBoxSync({
@@ -207,15 +227,15 @@ function onAppReady () {
             message: 'Error in config: ' + lastStderrLine,
             detail: 'Press OK to edit config file. Relaunch the app after editing config.'
           })
-          openConfig()
-          quitApp()
+          await openConfig()
+          await quitApp()
           break
         }
         case exitCodeAuthenticationError: {
           isLoginWindowOpen = true
           const window = new BrowserWindow({ title: 'Login to put.io', backgroundColor: '#333333' })
           window.removeMenu()
-          var gotToken = false
+          let gotToken = false
           window.on('close', async () => {
             await window.webContents.session.clearStorageData()
           })
@@ -223,45 +243,53 @@ function onAppReady () {
             isLoginWindowOpen = false
             if (pendingUpdate) {
               autoUpdater.quitAndInstall(true, true)
+            } else if (gotToken) {
+              void startApp()
             } else {
-              gotToken ? startApp() : quitApp()
+              void quitApp()
             }
           })
           window.on('page-title-updated', (event) => {
             event.preventDefault()
           })
-          window.webContents.on('will-redirect', async (event, url) => {
+          const handleAuthRedirect = async (event: Electron.Event, url: string) => {
             if (url.startsWith('http://localhost')) {
               event.preventDefault()
-              const parsedHash = new URLSearchParams(url.split('#', 2)[1])
-              const token = parsedHash.get('access_token')
-              if (token) {
-                API.setToken(token)
-                await settings.set('token', token)
+              const hash = url.split('#', 2)[1] ?? ''
+              const parsedHash = new URLSearchParams(hash)
+              const accessToken = parsedHash.get('access_token')
+              if (accessToken) {
+                API.setToken(accessToken)
+                await settings.set('token', accessToken)
               }
               gotToken = true
               window.close()
             }
+          }
+          window.webContents.on('will-redirect', handleAuthRedirect)
+          window.webContents.on('will-navigate', handleAuthRedirect)
+          window.webContents.setWindowOpenHandler(({ url }) => {
+            void shell.openExternal(url)
+            return { action: 'deny' }
           })
-          window.webContents.on('new-window', function (event, url) {
-            event.preventDefault()
-            shell.openExternal(url)
+          window.loadURL(authURL).catch((err: unknown) => {
+            if (window.isDestroyed()) return
+            log.error('Failed to load login URL:', err)
           })
-          window.loadURL(authURL)
           break
         }
         default: {
-          quitApp()
+          await quitApp()
         }
       }
     })
   }
 
-  startApp()
+  void startApp()
   if (isProduction) {
-    checkUpdate()
+    void checkUpdate()
     setInterval(() => {
-      checkUpdate()
+      void checkUpdate()
     }, 10 * 60 * 1000)
   }
 }
@@ -274,7 +302,7 @@ async function checkUpdate () {
   checkingUpdate = true
   try {
     await autoUpdater.checkForUpdates()
-  } catch (err) {
+  } catch {
     checkingUpdate = false
   }
 }
@@ -290,15 +318,20 @@ autoUpdater.on('update-downloaded', () => {
     autoUpdater.quitAndInstall(true, true)
   }
 })
-autoUpdater.on('download-progress', (progressObj) => { log.info(`Update download speed: ${(progressObj.bytesPerSecond / 1024).toFixed()} KBps, downloaded: ${progressObj.percent.toFixed(2)} %`) })
+autoUpdater.on('download-progress', (progressObj) => {
+  log.info(`Update download speed: ${(progressObj.bytesPerSecond / 1024).toFixed()} KBps, downloaded: ${progressObj.percent.toFixed(2)} %`)
+})
 
-// do not quit application when main window is closed
 app.on('window-all-closed', () => {})
 
 if (app.requestSingleInstanceLock()) {
   app.on('ready', onAppReady)
-  settings.get('token').then((token) => { API.setToken(token as string) })
+  void settings.get('token').then((token) => {
+    if (typeof token === 'string' && token.length > 0) {
+      API.setToken(token)
+    }
+  })
 } else {
   log.warn('An instance of Putio Sync is already running. Quitting this instance.')
-  quitApp()
+  void quitApp()
 }

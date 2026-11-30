@@ -1,0 +1,5 @@
+nodeLinker: hoisted
+allowBuilds:
+  esbuild: true
+  electron-winstaller: false
+  es5-ext: false

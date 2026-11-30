@@ -1,11 +1,12 @@
 # Binary
-/static/bin/putio-sync
+/static/bin/
 
-# Compiled code
+# Compiled code & packaged releases
 /dist/
+/release/
 
 # Dependency directories
 node_modules/
 
 # Log files
-yarn-error.log
+*.log
