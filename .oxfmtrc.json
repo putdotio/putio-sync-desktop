@@ -1,3 +1,0 @@
-{
-  "ignorePatterns": ["dist/**", "release/**", "static/**", "pnpm-lock.yaml"]
-}

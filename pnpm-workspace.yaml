@@ -1,8 +1,23 @@
 nodeLinker: hoisted
+
+overrides:
+  vite: "catalog:"
+
 allowBuilds:
-  esbuild: true
   electron-winstaller: false
   es5-ext: false
+  esbuild: false
+
 minimumReleaseAgeExclude:
   - "@putdotio/*"
   - "@uinaf/*"
+
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vite-plus: 1.8.0
+
+peerDependencyRules:
+  allowAny:
+    - vite
+  allowedVersions:
+    vite: "*"

@@ -6,7 +6,7 @@ on:
     branches:
       - master
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
 
 concurrency:
@@ -28,20 +28,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Set up Vite+
+        uses: ./.github/actions/setup-vp # zizmor: ignore[self-repository]
         with:
           node-version-file: .node-version
-          cache: pnpm
+          cache: "true"
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: vp install --frozen-lockfile
 
       - name: Verify
-        run: pnpm verify
+        run: vp run verify
 
       - uses: putdotio/.github/.github/actions/links@e07dede03892f9b80fec82bf38afcd5f76b763b0 # v2.3.3
 
@@ -70,32 +67,29 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Set up Vite+
+        uses: ./.github/actions/setup-vp # zizmor: ignore[self-repository]
         with:
           node-version-file: .node-version
-          cache: pnpm
+          cache: "true"
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: vp install --frozen-lockfile
 
       - name: Compile
-        run: pnpm compile
+        run: vp run compile
 
       - name: Download putio-sync binary
         env:
           GH_TOKEN: ${{ github.token }}
-        run: pnpm downloadBinary
+        run: vp run downloadBinary
 
       - name: Package Electron app (unsigned)
         shell: bash
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
           TARGET_PLATFORM: ${{ matrix.platform }}
-        run: pnpm exec electron-builder "--$TARGET_PLATFORM" --publish never
+        run: vp exec electron-builder "--$TARGET_PLATFORM" --publish never
 
       - name: Verify universal macOS binaries
         if: ${{ matrix.platform == 'mac' }}
@@ -131,26 +125,24 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Set up Vite+
+        uses: ./.github/actions/setup-vp # zizmor: ignore[self-repository]
         with:
           node-version-file: .node-version
+          cache: "false"
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: vp install --frozen-lockfile
 
       - name: Compile
         env:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-        run: pnpm compile
+        run: vp run compile
 
       - name: Download putio-sync binary
         env:
           GH_TOKEN: ${{ github.token }}
-        run: pnpm downloadBinary
+        run: vp run downloadBinary
 
       - name: Prepare Apple notarization key
         if: ${{ matrix.platform == 'mac' }}
@@ -180,4 +172,4 @@ jobs:
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
-          pnpm exec electron-builder "--$TARGET_PLATFORM" --publish always "--config.extraMetadata.version=$version"
+          vp exec electron-builder "--$TARGET_PLATFORM" --publish always "--config.extraMetadata.version=$version"

@@ -2,10 +2,11 @@
 
 ## Setup
 
-Use the Node version in [`.node-version`](./.node-version) and pnpm (`packageManager` in [`package.json`](./package.json)):
+Use the Node version in [`.node-version`](./.node-version), then install dependencies and the tracked Git hooks. Pre-push runs the same `verify` gate as CI.
 
 ```bash
-pnpm install
+pnpm exec vp install
+pnpm exec vp config
 ```
 
 ## Run Locally
@@ -13,14 +14,14 @@ pnpm install
 Download the latest [`putio-sync`](https://github.com/putdotio/putio-sync) binary first (pass `GH_TOKEN` if you hit the unauthenticated GitHub API rate limit):
 
 ```bash
-pnpm downloadBinary
-pnpm dev
+pnpm exec vp run downloadBinary
+pnpm exec vp run dev
 ```
 
 Build an unsigned local installer:
 
 ```bash
-pnpm dist
+pnpm exec vp run dist
 ```
 
 ## Checks
@@ -28,10 +29,10 @@ pnpm dist
 Run the verification gate before opening or updating a pull request:
 
 ```bash
-pnpm verify
+pnpm exec vp run verify
 ```
 
-This runs formatting (`oxfmt`), type-aware linting (`oxlint` with `@uinaf/oxlint-config`), TypeScript type checking (`tsc`), dead-code analysis (`knip`), and the `esbuild` bundle.
+This runs dead-code analysis (`knip`), formatting + type-aware linting (`vp check` with `@uinaf/oxlint-config/vite-plus`), and bundling (`vp pack`).
 
 ## Release Setup
 

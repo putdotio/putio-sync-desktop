@@ -8,15 +8,15 @@
 
 ## Commands
 
-- Setup: `pnpm install`
-- Gate: `pnpm verify`
-- Binary fetch: `pnpm downloadBinary` (uses `GH_TOKEN` / `GITHUB_TOKEN` when set; `PUTIO_SYNC_VERSION` overrides the tag)
-- Local unsigned package: `pnpm dist`
+- Setup, worktrees included: `pnpm exec vp install`, then `pnpm exec vp config`.
+- Gate: `pnpm exec vp run verify`
+- Binary fetch: `pnpm exec vp run downloadBinary` (uses `GH_TOKEN` / `GITHUB_TOKEN` when set; `PUTIO_SYNC_VERSION` overrides the tag)
+- Local unsigned package: `pnpm exec vp run dist`
 
 ## Proof
 
-- Docs or config only: `pnpm verify`.
-- App or packaging changes: `pnpm verify`, `pnpm downloadBinary`, `pnpm dist`, and verify every Mach-O binary in `release/mac-universal/Putio Sync.app` is `x86_64 arm64` with `lipo -info`.
+- Docs or config only: `pnpm exec vp run verify`.
+- App or packaging changes: `pnpm exec vp run verify`, `pnpm exec vp run downloadBinary`, `pnpm exec vp run dist`, and verify every Mach-O binary in `release/mac-universal/Putio Sync.app` is `x86_64 arm64` with `lipo -info`.
 
 ## Hazards
 

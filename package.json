@@ -1,28 +1,45 @@
 {
   "name": "putio-sync-desktop",
+  "version": "0.0.0",
   "description": "Sync a folder between put.io and your computer",
   "homepage": "https://put.io",
-  "repository": "github:putdotio/putio-sync-desktop",
-  "version": "0.0.0",
   "license": "MIT",
   "author": {
     "name": "Cenk Alti",
     "email": "cenk@put.io"
   },
+  "repository": "github:putdotio/putio-sync-desktop",
   "main": "dist/main/index.js",
-  "packageManager": "pnpm@12.24.0",
   "scripts": {
-    "dev": "pnpm compile && electron .",
-    "compile": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
-    "lint": "oxlint --type-aware",
-    "fmt": "oxfmt src scripts oxlint.config.mts",
-    "fmt:check": "oxfmt --check src scripts oxlint.config.mts",
+    "dev": "vp pack && electron .",
+    "compile": "vp pack",
+    "check": "vp check .",
+    "fmt": "vp fmt .",
     "check:dead-code": "knip",
-    "verify": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm check:dead-code && pnpm compile",
-    "dist": "pnpm compile && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
+    "verify": "knip && vp check . && vp pack",
+    "dist": "vp pack && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
     "downloadBinary": "node scripts/download-binary.mjs"
   },
+  "dependencies": {
+    "@putdotio/api-client": "^8.49.0",
+    "@sentry/electron": "^8.5.0",
+    "electron-log": "^5.4.4",
+    "electron-settings": "^4.0.4",
+    "electron-updater": "^6.8.11",
+    "tus-js-client": "^4.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@uinaf/oxlint-config": "^1.0.5",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "knip": "^6.49.0",
+    "typescript": "^7.0.2",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "packageManager": "pnpm@12.24.0",
   "build": {
     "appId": "io.put.sync.desktop",
     "productName": "Putio Sync",
@@ -78,26 +95,5 @@
       "provider": "github",
       "releaseType": "release"
     }
-  },
-  "dependencies": {
-    "@putdotio/api-client": "^8.49.0",
-    "@sentry/electron": "^8.5.0",
-    "electron-log": "^5.4.4",
-    "electron-settings": "^4.0.4",
-    "electron-updater": "^6.8.11",
-    "tus-js-client": "^4.3.1",
-    "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@types/node": "^24.10.0",
-    "@uinaf/oxlint-config": "^1.0.5",
-    "electron": "^45.5.0",
-    "electron-builder": "^26.18.0",
-    "esbuild": "^0.28.2",
-    "knip": "^6.49.0",
-    "oxfmt": "^0.80.0",
-    "oxlint": "^1.95.0",
-    "tsrs": "7.1.0-beta.tsrs6",
-    "typescript": "^7.0.2"
   }
 }
