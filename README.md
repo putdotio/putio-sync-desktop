@@ -22,6 +22,15 @@ Wraps the [`putio-sync`](https://github.com/putdotio/putio-sync) binary with a s
 
 Universal binary for Apple Silicon and Intel Macs.
 
+#### Homebrew
+
+```bash
+brew tap putdotio/tap
+brew install --cask putio-sync-desktop
+```
+
+#### Direct download
+
 1. Download the `.dmg` file from the [latest release](https://github.com/putdotio/putio-sync-desktop/releases/latest).
 2. Open the `.dmg` file and drag **Putio Sync** into **Applications**.
 3. Launch **Putio Sync** from **Applications**.

@@ -19,6 +19,7 @@
     "verify": "knip && vp check . && vp pack",
     "verify:binary": "node scripts/verify-dist.mjs binary",
     "verify:dist": "node scripts/verify-dist.mjs app",
+    "release:homebrew": "node scripts/update-homebrew-cask.mjs",
     "dist": "vp pack && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
     "downloadBinary": "node scripts/download-binary.mjs"
   },
@@ -98,7 +99,7 @@
     },
     "publish": {
       "provider": "github",
-      "releaseType": "release"
+      "releaseType": "draft"
     }
   }
 }

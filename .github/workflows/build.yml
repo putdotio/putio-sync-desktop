@@ -140,9 +140,29 @@ jobs:
         if: ${{ matrix.platform == 'mac' }}
         run: vp run verify:dist
 
-  release:
+  prepare-release:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     needs: [verify]
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Create draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "${TAG#v}" --generate-notes
+          fi
+
+  release:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs: [prepare-release]
     environment: release
     concurrency:
       group: release-${{ github.ref }}-${{ matrix.platform }}
@@ -208,7 +228,7 @@ jobs:
             printf 'APPLE_API_ISSUER=%s\n' "$API_KEY_ISSUER_ID"
           } >> "$GITHUB_ENV"
 
-      - name: Build and publish Electron app
+      - name: Build and upload release assets
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -219,3 +239,71 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           vp exec electron-builder "--$TARGET_PLATFORM" --publish always "--config.extraMetadata.version=$version"
+
+  finalize-release:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs: [release]
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Verify assets and publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          for required in latest-mac.yml latest.yml "-universal.dmg" ".exe"; do
+            if ! grep -Fq "$required" <<<"$assets"; then
+              echo "Missing expected asset matching $required on $TAG" >&2
+              exit 1
+            fi
+          done
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+  update-homebrew-tap:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs: [finalize-release]
+    environment:
+      name: release
+      deployment: false
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Vite+
+        uses: ./.github/actions/setup-vp # zizmor: ignore[self-repository]
+        with:
+          node-version-file: .node-version
+          cache: "false"
+
+      - name: Install dependencies
+        run: vp install --frozen-lockfile
+
+      - name: Create Homebrew release bot token
+        id: homebrew-bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PUTIO_CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PUTIO_CI_APP_PRIVATE_KEY }}
+          owner: putdotio
+          repositories: homebrew-tap
+          permission-contents: write
+
+      - name: Update Homebrew cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAP_GITHUB_TOKEN: ${{ steps.homebrew-bot.outputs.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: vp run release:homebrew
