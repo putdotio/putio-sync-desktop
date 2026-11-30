@@ -1,304 +1,525 @@
-import { app, Menu, Tray, net, shell, dialog, BrowserWindow } from 'electron'
-import * as path from 'path'
-import { spawn, spawnSync } from 'child_process'
-import * as getPort from 'get-port'
-import * as log from 'electron-log'
-import * as os from 'os'
-import * as fs from 'fs'
-import settings from 'electron-settings'
-import { autoUpdater } from 'electron-updater'
-import * as Sentry from '@sentry/electron'
-import * as querystring from 'querystring'
-import PutioAPI from '@putdotio/api-client'
-import * as tus from 'tus-js-client'
+import { spawn, spawnSync } from "node:child_process";
+import {
+  closeSync,
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  openSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { hostname, platform } from "node:os";
+import path from "node:path";
 
-const isProduction = process.env.NODE_ENV === 'production'
+import PutioAPI from "@putdotio/api-client";
+import { close as closeSentry, init as initSentry } from "@sentry/electron/main";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  Menu,
+  net,
+  shell,
+  Tray,
+  type Event as ElectronEvent,
+  type MenuItem,
+} from "electron";
+import log from "electron-log/main";
+import settings from "electron-settings";
+import { autoUpdater } from "electron-updater";
+import { Upload } from "tus-js-client";
+import { z } from "zod";
 
-// We initialize Sentry plugin first to capture all exceptions.
-const sentryDsn = process.env.ELECTRON_WEBPACK_APP_SENTRY_DSN
+const AddressSchema = z.object({ port: z.number() });
+const SyncStatusSchema = z.object({ status: z.string() });
+const TokenSchema = z.string().min(1);
+
+const isProduction = app.isPackaged;
+const sentryDsn = process.env.SENTRY_DSN;
+
 if (sentryDsn) {
-  log.info('Initializing Sentry') // This log is here to ensure that Sentry DSN is set by Webpack on build correctly.
-  Sentry.init({ dsn: sentryDsn, debug: !isProduction })
+  log.info("Initializing Sentry");
+  initSentry({ debug: !isProduction, dsn: sentryDsn });
 } else {
-  // Hooking to unhandledRejection event prevents Sentry from collecting them.
-  // Maybe this is a bug or I didn't understand how it works :(
-  process.on('unhandledRejection', (reason, promise) => {
-    log.error('Unhandled Rejection at:', promise, 'reason:', reason)
-  })
+  process.on("unhandledRejection", (reason, promise) => {
+    log.error("Unhandled Rejection at:", promise, "reason:", reason);
+  });
 }
 
-// quitApp must be called instead of app.quit() to allow Sentry to flush queued events before exit.
-async function quitApp () {
-  if (sentryDsn) await Sentry.close(2000)
-  app.quit()
-}
-
-// Handle creating/removing shortcuts on Windows when installing/uninstalling.
-if (require('electron-squirrel-startup')) { // eslint-disable-line global-require
-  quitApp()
-}
-
-declare var __static: string
-// Filename must end in Template.png or dark-mode version won't work! Also include a @2x.png version for retina screens.
-const iconPath = path.join(__static, 'img', process.platform === 'win32' ? 'IconTemplate.ico' : 'IconTemplate.png')
-const host = '127.0.0.1'
-const logPath = log.transports.file.getFile().path
-const binPath = path.join(__static, 'bin')
-const exitCodeConfigError = 10
-const exitCodeAuthenticationError = 11
-const oauthClientID = 4865
-const authParams = {
-  response_type: 'token',
-  client_id: oauthClientID,
-  client_name: os.hostname(),
-  redirect_uri: 'http://localhost',
-  isolated: true,
-  popup: true
-}
-const authURL = `https://api.put.io/v2/oauth2/authenticate?${querystring.stringify(authParams)}`
-const exe = os.platform() === 'win32' ? 'putio-sync.exe' : 'putio-sync'
-const configPath = String(spawnSync(path.join(binPath, exe), ['-print-config-path']).stdout).trim()
-const API = new PutioAPI({ clientID: oauthClientID })
-const tusEndpoint = 'https://upload.put.io/files/'
-
-var isLoginWindowOpen = false
-var pendingUpdate = false
-
-log.info(`Starting putio-sync-desktop version: ${app.getVersion()}`)
-log.info(`Settings file: ${settings.file()}`)
-
-async function openConfig () {
-  // shell.openPath does not work if target does not exist
-  fs.closeSync(fs.openSync(configPath, 'a'))
-  await shell.openPath(configPath)
-}
-
-function onAutoLaunchClick (menuItem: any) {
-  app.setLoginItemSettings({ openAtLogin: menuItem.checked })
-}
-
-function createMenu (syncStatus: string) {
-  return Menu.buildFromTemplate([
-    { label: 'Go to put.io', click: () => { shell.openExternal('https://put.io') } },
-    { label: syncStatus, id: 'syncStatus', enabled: false },
-    { label: 'Launch on startup', id: 'autoLaunch', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: onAutoLaunchClick },
-    { label: 'Open log file', click: () => { shell.openPath(logPath) } },
-    { label: 'Logout', click: async () => { await settings.unset('token'); quitApp() } },
-    { label: 'Quit', click: quitApp }
-  ])
-}
-
-function isMagnetLink (s: string) {
-  return s.startsWith('magnet:')
-}
-
-function isURL (s: string) {
-  return s.startsWith('http://') || s.startsWith('https://')
-}
-
-function onAppReady () {
-  if (isProduction && !settings.getSync('setAutoLaunch')) {
-    log.info('First run of the application. Setting app to launch on login.')
-    app.setLoginItemSettings({ openAtLogin: true })
-    settings.set('setAutoLaunch', true)
+async function quitApp() {
+  if (sentryDsn) {
+    await closeSentry(2000);
   }
 
-  const tray = new Tray(iconPath)
-  tray.setToolTip('Putio Sync')
-  tray.setContextMenu(createMenu('Starting to sync...'))
-  tray.on('drop-text', async (event, text) => {
-    log.debug('Text dropped on tray icon:', text)
-    if (!API.token) {
-      return
-    }
-    if (!isMagnetLink(text) && !isURL(text)) {
-      log.error('Text is not a magnet or URL')
-      return
-    }
-    log.info('Adding transfer from:', text)
-    API.Transfers.Add({ url: text })
-  })
-  tray.on('drop-files', async (event, files) => {
-    if (!API.token) {
-      return
-    }
-    if (!files) {
-      return
-    }
-    const fpath = files[0]
-    if (!fpath) {
-      return
-    }
-    log.debug('File dropped on tray icon:', fpath)
-    if (!fpath.endsWith('.torrent')) {
-      log.error('Dropped file is not torrent')
-      return
-    }
-    const file = fs.createReadStream(fpath)
-    const size = fs.statSync(fpath).size
-    log.info(`TUS uploading file: ${fpath}`)
-    var upload = new tus.Upload(file, {
-      endpoint: tusEndpoint,
-      metadata: {
-        name: path.basename(fpath),
-        torrent: 'true'
-      },
-      uploadSize: size,
-      headers: { authorization: `token ${API.token}` },
-      onError: function (error) { log.error(`TUS upload failed because: ${error}`) },
-      onProgress: function (bytesUploaded, bytesTotal) {
-        var percentage = (bytesUploaded / bytesTotal * 100).toFixed(2)
-        log.info('TUS upload progress: ', bytesUploaded, bytesTotal, percentage + '%')
-      },
-      onSuccess: function () { log.info(`File uploaded to: ${upload.url}`) }
-    })
-    upload.start()
-  })
+  app.quit();
+}
 
-  async function startApp () {
-    const port = await getPort({ host: host })
-    const timer = setInterval(() => {
-      const statusURL = `http://${host}:${port}/status`
-      const request = net.request(statusURL)
-      request.on('response', (response) => {
-        if (response.statusCode !== 200) {
-          return
-        }
-        response.on('data', (chunk) => {
-          let parsed = null
-          try {
-            parsed = JSON.parse(String(chunk))
-          } catch (e) {
-            return
-          }
-          // Menu contains an item that shows the current status of sync operation.
-          // Changing MenuItem titles is not allowed. That's why always a new Menu is created.
-          tray.setContextMenu(createMenu(parsed.status))
-        })
-      })
-      request.on('error', (error) => {
-        log.error(`ERROR: ${error}`)
-      })
-      request.end()
-    }, 1000)
+const staticPath = app.isPackaged
+  ? path.join(process.resourcesPath, "static")
+  : path.join(app.getAppPath(), "static");
 
-    const env = Object.create(process.env)
-    env.PUTIO_Password = `token/${await settings.get('token')}`
-    env.PUTIO_Server = host + ':' + port
-    const child = spawn(path.join(binPath, exe), [], { stdio: ['ignore', 'ignore', 'pipe'], env: env })
-    app.once('before-quit', () => { child.kill('SIGKILL') })
-    var lastStderrLine = ''
-    child.stderr.on('data', (data) => {
-      lastStderrLine = String(data).trim()
-      log.info(lastStderrLine)
-    })
-    child.on('close', async (code) => {
-      log.error(`child process exited with code ${code}`)
-      clearInterval(timer)
-      switch (code) {
-        case exitCodeConfigError: {
-          if (!fs.existsSync(configPath)) {
-            // Put default config file with some placeholders.
-            fs.writeFileSync(configPath, 'username = ""\npassword = ""\n')
-          }
-          dialog.showMessageBoxSync({
-            type: 'error',
-            title: 'Error in config',
-            message: 'Error in config: ' + lastStderrLine,
-            detail: 'Press OK to edit config file. Relaunch the app after editing config.'
-          })
-          openConfig()
-          quitApp()
-          break
-        }
-        case exitCodeAuthenticationError: {
-          isLoginWindowOpen = true
-          const window = new BrowserWindow({ title: 'Login to put.io', backgroundColor: '#333333' })
-          window.removeMenu()
-          var gotToken = false
-          window.on('close', async () => {
-            await window.webContents.session.clearStorageData()
-          })
-          window.on('closed', () => {
-            isLoginWindowOpen = false
-            if (pendingUpdate) {
-              autoUpdater.quitAndInstall(true, true)
-            } else {
-              gotToken ? startApp() : quitApp()
-            }
-          })
-          window.on('page-title-updated', (event) => {
-            event.preventDefault()
-          })
-          window.webContents.on('will-redirect', async (event, url) => {
-            if (url.startsWith('http://localhost')) {
-              event.preventDefault()
-              const parsedHash = new URLSearchParams(url.split('#', 2)[1])
-              const token = parsedHash.get('access_token')
-              if (token) {
-                API.setToken(token)
-                await settings.set('token', token)
-              }
-              gotToken = true
-              window.close()
-            }
-          })
-          window.webContents.on('new-window', function (event, url) {
-            event.preventDefault()
-            shell.openExternal(url)
-          })
-          window.loadURL(authURL)
-          break
-        }
-        default: {
-          quitApp()
-        }
+const iconPath = path.join(
+  staticPath,
+  "img",
+  process.platform === "win32" ? "IconTemplate.ico" : "IconTemplate.png",
+);
+
+const host = "127.0.0.1";
+const logPath = log.transports.file.getFile().path;
+const binPath = path.join(staticPath, "bin");
+const exitCodeConfigError = 10;
+const exitCodeAuthenticationError = 11;
+const oauthClientID = 4865;
+
+const authParams = new URLSearchParams({
+  client_id: String(oauthClientID),
+  client_name: hostname(),
+  isolated: "true",
+  popup: "true",
+  redirect_uri: "http://localhost",
+  response_type: "token",
+});
+
+const authURL = `https://api.put.io/v2/oauth2/authenticate?${authParams.toString()}`;
+const exe = platform() === "win32" ? "putio-sync.exe" : "putio-sync";
+const binFile = path.join(binPath, exe);
+const configPathResult = spawnSync(binFile, ["-print-config-path"], { encoding: "utf8" });
+
+if (configPathResult.error) {
+  log.error(`Failed to run ${binFile}:`, configPathResult.error);
+}
+
+const configPath = (configPathResult.stdout ?? "").trim();
+const API = new PutioAPI({ clientID: oauthClientID });
+const tusEndpoint = "https://upload.put.io/files/";
+
+let tray: Tray | null = null;
+let isLoginWindowOpen = false;
+let pendingUpdate = false;
+let checkingUpdate = false;
+
+log.info(`Starting putio-sync-desktop version: ${app.getVersion()}`);
+
+log.info(`Settings file: ${settings.file()}`);
+
+function getFreePort(listenHost: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.unref();
+    server.on("error", reject);
+
+    server.listen(0, listenHost, () => {
+      const parsed = AddressSchema.safeParse(server.address());
+
+      if (!parsed.success) {
+        server.close(() => reject(new Error("Failed to allocate ephemeral port")));
+
+        return;
       }
-    })
-  }
 
-  startApp()
-  if (isProduction) {
-    checkUpdate()
-    setInterval(() => {
-      checkUpdate()
-    }, 10 * 60 * 1000)
-  }
+      const { port } = parsed.data;
+
+      server.close((err) => {
+        if (err) {
+          reject(err);
+        } else {
+          resolve(port);
+        }
+      });
+    });
+  });
 }
 
-let checkingUpdate = false
-async function checkUpdate () {
+async function openConfig() {
+  if (!configPath) {
+    return;
+  }
+
+  mkdirSync(path.dirname(configPath), { recursive: true });
+  closeSync(openSync(configPath, "a"));
+  await shell.openPath(configPath);
+}
+
+function onAutoLaunchClick(menuItem: MenuItem) {
+  app.setLoginItemSettings({ openAtLogin: menuItem.checked });
+}
+
+async function logout() {
+  await settings.unset("token");
+  await quitApp();
+}
+
+function createMenu(syncStatus: string) {
+  return Menu.buildFromTemplate([
+    {
+      click: () => {
+        void shell.openExternal("https://put.io");
+      },
+      label: "Go to put.io",
+    },
+    { enabled: false, id: "syncStatus", label: syncStatus },
+    {
+      checked: app.getLoginItemSettings().openAtLogin,
+      click: onAutoLaunchClick,
+      id: "autoLaunch",
+      label: "Launch on startup",
+      type: "checkbox",
+    },
+    {
+      click: () => {
+        void shell.openPath(logPath);
+      },
+      label: "Open log file",
+    },
+    {
+      click: () => {
+        void logout();
+      },
+      label: "Logout",
+    },
+    {
+      click: () => {
+        void quitApp();
+      },
+      label: "Quit",
+    },
+  ]);
+}
+
+function isMagnetLink(s: string) {
+  return s.startsWith("magnet:");
+}
+
+function isURL(s: string) {
+  return s.startsWith("http://") || s.startsWith("https://");
+}
+
+async function getStoredToken(): Promise<string> {
+  const parsed = TokenSchema.safeParse(await settings.get("token"));
+
+  return parsed.success ? parsed.data : "";
+}
+
+async function handleDropText(text: string) {
+  log.debug("Text dropped on tray icon:", text);
+
+  if (!API.token) {
+    return;
+  }
+
+  if (!isMagnetLink(text) && !isURL(text)) {
+    log.error("Text is not a magnet or URL");
+
+    return;
+  }
+
+  log.info("Adding transfer from:", text);
+  await API.Transfers.Add({ url: text });
+}
+
+function handleDropFiles(files: Array<string>) {
+  if (!API.token) {
+    return;
+  }
+
+  const fpath = files[0];
+
+  if (!fpath) {
+    return;
+  }
+
+  log.debug("File dropped on tray icon:", fpath);
+
+  if (!fpath.endsWith(".torrent")) {
+    log.error("Dropped file is not torrent");
+
+    return;
+  }
+
+  const file = createReadStream(fpath);
+  const { size } = statSync(fpath);
+
+  log.info(`TUS uploading file: ${fpath}`);
+
+  const upload = new Upload(file, {
+    endpoint: tusEndpoint,
+    headers: { authorization: `token ${API.token}` },
+    metadata: {
+      name: path.basename(fpath),
+      torrent: "true",
+    },
+    onError: (error) => {
+      log.error(`TUS upload failed because: ${error}`);
+    },
+    onProgress: (bytesUploaded, bytesTotal) => {
+      const percentage = ((bytesUploaded / bytesTotal) * 100).toFixed(2);
+      log.info("TUS upload progress: ", bytesUploaded, bytesTotal, `${percentage}%`);
+    },
+    onSuccess: () => {
+      log.info(`File uploaded to: ${upload.url}`);
+    },
+    uploadSize: size,
+  });
+
+  upload.start();
+}
+
+async function startApp() {
+  const port = await getFreePort(host);
+
+  const timer = setInterval(() => {
+    const statusURL = `http://${host}:${port}/status`;
+    const request = net.request(statusURL);
+
+    request.on("response", (response) => {
+      if (response.statusCode !== 200) {
+        return;
+      }
+
+      response.on("data", (chunk) => {
+        let raw: unknown;
+
+        try {
+          raw = JSON.parse(String(chunk));
+        } catch {
+          return;
+        }
+
+        const parsed = SyncStatusSchema.safeParse(raw);
+
+        if (parsed.success) {
+          tray?.setContextMenu(createMenu(parsed.data.status));
+        }
+      });
+    });
+
+    request.on("error", (error) => {
+      log.error(`ERROR: ${error}`);
+    });
+
+    request.end();
+  }, 1000);
+
+  const token = await getStoredToken();
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    PUTIO_Password: `token/${token}`,
+    PUTIO_Server: `${host}:${port}`,
+  };
+
+  const child = spawn(binFile, [], { env, stdio: ["ignore", "ignore", "pipe"] });
+
+  app.once("before-quit", () => {
+    if (!child.killed) {
+      child.kill("SIGKILL");
+    }
+  });
+
+  let lastStderrLine = "";
+
+  child.stderr.on("data", (data) => {
+    lastStderrLine = String(data).trim();
+    log.info(lastStderrLine);
+  });
+
+  const handleChildClose = async (code: number | null) => {
+    log.error(`child process exited with code ${code}`);
+    clearInterval(timer);
+
+    switch (code) {
+      case exitCodeConfigError: {
+        if (configPath && !existsSync(configPath)) {
+          mkdirSync(path.dirname(configPath), { recursive: true });
+          writeFileSync(configPath, 'username = ""\npassword = ""\n');
+        }
+
+        dialog.showMessageBoxSync({
+          detail: "Press OK to edit config file. Relaunch the app after editing config.",
+          message: `Error in config: ${lastStderrLine}`,
+          title: "Error in config",
+          type: "error",
+        });
+
+        await openConfig();
+        await quitApp();
+
+        break;
+      }
+
+      case exitCodeAuthenticationError: {
+        isLoginWindowOpen = true;
+
+        const window = new BrowserWindow({
+          backgroundColor: "#333333",
+          title: "Login to put.io",
+        });
+
+        window.removeMenu();
+
+        let gotToken = false;
+
+        window.on("close", () => {
+          void window.webContents.session.clearStorageData();
+        });
+
+        window.on("closed", () => {
+          isLoginWindowOpen = false;
+
+          if (pendingUpdate) {
+            autoUpdater.quitAndInstall(true, true);
+          } else if (gotToken) {
+            void startApp();
+          } else {
+            void quitApp();
+          }
+        });
+
+        window.on("page-title-updated", (event) => {
+          event.preventDefault();
+        });
+
+        const handleAuthRedirect = (event: ElectronEvent, url: string) => {
+          if (!url.startsWith("http://localhost")) {
+            return;
+          }
+
+          event.preventDefault();
+
+          const hash = url.split("#", 2)[1] ?? "";
+          const accessToken = new URLSearchParams(hash).get("access_token");
+
+          void (async () => {
+            if (accessToken) {
+              API.setToken(accessToken);
+              await settings.set("token", accessToken);
+            }
+
+            gotToken = true;
+            window.close();
+          })();
+        };
+
+        window.webContents.on("will-redirect", handleAuthRedirect);
+        window.webContents.on("will-navigate", handleAuthRedirect);
+
+        window.webContents.setWindowOpenHandler(({ url }) => {
+          void shell.openExternal(url);
+
+          return { action: "deny" };
+        });
+
+        window.loadURL(authURL).catch((err: unknown) => {
+          if (window.isDestroyed()) {
+            return;
+          }
+
+          log.error("Failed to load login URL:", err);
+        });
+
+        break;
+      }
+
+      default: {
+        await quitApp();
+      }
+    }
+  };
+
+  child.on("close", (code) => {
+    void handleChildClose(code);
+  });
+}
+
+async function checkUpdate() {
   if (checkingUpdate) {
-    return
+    return;
   }
-  checkingUpdate = true
+
+  checkingUpdate = true;
+
   try {
-    await autoUpdater.checkForUpdates()
-  } catch (err) {
-    checkingUpdate = false
+    await autoUpdater.checkForUpdates();
+  } catch {
+    checkingUpdate = false;
   }
 }
 
-autoUpdater.logger = log
-autoUpdater.on('error', () => { checkingUpdate = false })
-autoUpdater.on('update-not-available', () => { checkingUpdate = false })
-autoUpdater.on('update-downloaded', () => {
-  log.warn('Update downloaded, application will be quit for update.')
-  if (isLoginWindowOpen) {
-    pendingUpdate = true
-  } else {
-    autoUpdater.quitAndInstall(true, true)
-  }
-})
-autoUpdater.on('download-progress', (progressObj) => { log.info(`Update download speed: ${(progressObj.bytesPerSecond / 1024).toFixed()} KBps, downloaded: ${progressObj.percent.toFixed(2)} %`) })
+function onAppReady() {
+  void restoreToken();
 
-// do not quit application when main window is closed
-app.on('window-all-closed', () => {})
+  if (isProduction && !settings.getSync("setAutoLaunch")) {
+    log.info("First run of the application. Setting app to launch on login.");
+    app.setLoginItemSettings({ openAtLogin: true });
+    void settings.set("setAutoLaunch", true);
+  }
+
+  tray = new Tray(iconPath);
+  tray.setToolTip("Putio Sync");
+  tray.setContextMenu(createMenu("Starting to sync..."));
+
+  tray.on("drop-text", (_event, text) => {
+    void handleDropText(text);
+  });
+
+  tray.on("drop-files", (_event, files) => {
+    handleDropFiles(files);
+  });
+
+  void startApp();
+
+  if (isProduction) {
+    void checkUpdate();
+
+    setInterval(
+      () => {
+        void checkUpdate();
+      },
+      10 * 60 * 1000,
+    );
+  }
+}
+
+async function restoreToken() {
+  const token = await getStoredToken();
+
+  if (token) {
+    API.setToken(token);
+  }
+}
+
+autoUpdater.logger = log;
+
+autoUpdater.on("error", () => {
+  checkingUpdate = false;
+});
+
+autoUpdater.on("update-not-available", () => {
+  checkingUpdate = false;
+});
+
+autoUpdater.on("update-downloaded", () => {
+  log.warn("Update downloaded, application will be quit for update.");
+
+  if (isLoginWindowOpen) {
+    pendingUpdate = true;
+  } else {
+    autoUpdater.quitAndInstall(true, true);
+  }
+});
+
+autoUpdater.on("download-progress", (progressObj) => {
+  log.info(
+    `Update download speed: ${(progressObj.bytesPerSecond / 1024).toFixed()} KBps, downloaded: ${progressObj.percent.toFixed(2)} %`,
+  );
+});
+
+app.on("window-all-closed", () => {});
 
 if (app.requestSingleInstanceLock()) {
-  app.on('ready', onAppReady)
-  settings.get('token').then((token) => { API.setToken(token as string) })
+  app.on("ready", onAppReady);
 } else {
-  log.warn('An instance of Putio Sync is already running. Quitting this instance.')
-  quitApp()
+  log.warn("An instance of Putio Sync is already running. Quitting this instance.");
+  void quitApp();
 }

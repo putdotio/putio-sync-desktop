@@ -1,81 +1,183 @@
 name: build
 
-on: push
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
 
-env:
-  VERSION: 0.0.0
-  PUBLISH: never
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
 
 jobs:
-  build:
-    runs-on: ${{ matrix.os }}
-
-    strategy:
-      matrix:
-        os: [macos-11, windows-2022]
-        include:
-          - os: macos-11
-            platform: macos
-          - os: windows-2022
-            platform: windows
+  verify:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
 
     steps:
-      - name: Check out Git repository
-        uses: actions/checkout@v2
-
-      - name: Install Node.js, NPM and Yarn
-        uses: actions/setup-node@v1
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 12
+          persist-credentials: false
 
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: echo "::set-output name=dir::$(yarn cache dir)"
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/cache@v2
-        id: yarn-cache
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn-
+          node-version-file: .node-version
+          cache: pnpm
 
       - name: Install dependencies
-        run: yarn install
+        run: pnpm install --frozen-lockfile
 
-      - name: Run linter
-        run: yarn run lint
+      - name: Verify
+        run: pnpm verify
 
-      - name: Set Webpack build arguments
-        shell: bash
-        run: echo 'ELECTRON_WEBPACK_APP_SENTRY_DSN='${{ secrets.sentry_dsn }} >> $GITHUB_ENV
+      - uses: putdotio/.github/.github/actions/links@e07dede03892f9b80fec82bf38afcd5f76b763b0 # v2.3.3
 
-      - name: Compile Webpack
-        run: yarn run compile
+      - if: ${{ !cancelled() }}
+        uses: putdotio/.github/.github/actions/scan@e07dede03892f9b80fec82bf38afcd5f76b763b0 # v2.3.3
 
-      - name: Prepare for release (common)
-        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        shell: bash
-        run: |
-          echo 'GH_TOKEN='${{ secrets.github_token }} >> $GITHUB_ENV
-          echo 'VERSION=$(echo '${{ github.ref }}' | cut -d / -f 3 | tr -d v)' >> $GITHUB_ENV
-          echo 'PUBLISH=always' >> $GITHUB_ENV
-          yarn run downloadBinary
+  build:
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: mac
+          - os: windows-2025
+            platform: win
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Compile
+        run: pnpm compile
+
+      - name: Download putio-sync binary
         env:
-          GH_TOKEN: ${{ secrets.github_token }}
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm downloadBinary
 
-      - name: Prepare for release (MacOS)
-        if: ${{ startsWith(github.ref, 'refs/tags/v') && startsWith(matrix.os, 'macos') }}
+      - name: Package Electron app (unsigned)
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          TARGET_PLATFORM: ${{ matrix.platform }}
+        run: pnpm exec electron-builder "--$TARGET_PLATFORM" --publish never
+
+      - name: Verify universal macOS binaries
+        if: ${{ matrix.platform == 'mac' }}
         shell: bash
         run: |
-          # for signing
-          echo 'CSC_LINK='${{ secrets.mac_certs }} >> $GITHUB_ENV
-          echo 'CSC_KEY_PASSWORD='${{ secrets.mac_certs_password }} >> $GITHUB_ENV
+          set -euo pipefail
+          app="release/mac-universal/Putio Sync.app"
+          lipo -archs "$app/Contents/MacOS/Putio Sync" | grep -q 'x86_64'
+          lipo -archs "$app/Contents/MacOS/Putio Sync" | grep -q 'arm64'
+          lipo -archs "$app/Contents/Resources/static/bin/putio-sync" | grep -q 'x86_64'
+          lipo -archs "$app/Contents/Resources/static/bin/putio-sync" | grep -q 'arm64'
 
-          # for notarization
-          echo 'API_KEY_ID='${{ secrets.api_key_id }} >> $GITHUB_ENV
-          echo 'API_KEY_ISSUER_ID='${{ secrets.api_key_issuer_id }} >> $GITHUB_ENV
-          mkdir -p ~/private_keys/ && echo '${{ secrets.api_key }}' > ~/private_keys/AuthKey_${{ secrets.api_key_id }}.p8
+  release:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs: [verify]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: write
 
-      - name: Build and release Electron app
-        run: yarn run electron-builder --${{ matrix.platform }} --publish ${{ env.PUBLISH }} --config.extraMetadata.version=${{ env.VERSION }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: mac
+          - os: windows-2025
+            platform: win
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Compile
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: pnpm compile
+
+      - name: Download putio-sync binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm downloadBinary
+
+      - name: Prepare Apple notarization key
+        if: ${{ matrix.platform == 'mac' }}
+        shell: bash
+        env:
+          API_KEY: ${{ secrets.API_KEY }}
+          API_KEY_ID: ${{ secrets.API_KEY_ID }}
+          API_KEY_ISSUER_ID: ${{ secrets.API_KEY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          key_path="$RUNNER_TEMP/AuthKey_${API_KEY_ID}.p8"
+          umask 077
+          printf '%s\n' "$API_KEY" > "$key_path"
+          {
+            printf 'APPLE_API_KEY=%s\n' "$key_path"
+            printf 'APPLE_API_KEY_ID=%s\n' "$API_KEY_ID"
+            printf 'APPLE_API_ISSUER=%s\n' "$API_KEY_ISSUER_ID"
+          } >> "$GITHUB_ENV"
+
+      - name: Build and publish Electron app
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          CSC_LINK: ${{ matrix.platform == 'mac' && secrets.MAC_CERTS || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.MAC_CERTS_PASSWORD || '' }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          pnpm exec electron-builder "--$TARGET_PLATFORM" --publish always "--config.extraMetadata.version=$version"
