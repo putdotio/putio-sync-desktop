@@ -39,11 +39,14 @@
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "packageManager": "pnpm@12.24.0",
   "build": {
     "appId": "io.put.sync.desktop",
     "productName": "Putio Sync",
-    "copyright": "Copyright © 2020 Putio Internet Hizmetleri AS",
+    "copyright": "Copyright © put.io",
     "directories": {
       "output": "release"
     },

@@ -2,7 +2,7 @@
 
 ## Setup
 
-Use the Node version in [`.node-version`](./.node-version), then install dependencies and the tracked Git hooks. Pre-push runs the same `verify` gate as CI.
+Use the Node version in [`.node-version`](./.node-version), then install dependencies and the Git hooks:
 
 ```bash
 pnpm install --frozen-lockfile
@@ -11,7 +11,7 @@ pnpm exec vp config
 
 ## Run Locally
 
-Download the latest [`putio-sync`](https://github.com/putdotio/putio-sync) binary first (set `GH_TOKEN` when hitting the unauthenticated GitHub API rate limit):
+Download the latest [`putio-sync`](https://github.com/putdotio/putio-sync) binary first (set `GH_TOKEN` if GitHub rate-limits unauthenticated requests):
 
 ```bash
 pnpm exec vp run downloadBinary
