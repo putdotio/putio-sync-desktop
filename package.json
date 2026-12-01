@@ -27,14 +27,13 @@
     "@sentry/electron": "^8.5.0",
     "electron-log": "^5.4.4",
     "electron-settings": "^4.0.4",
-    "electron-updater": "^6.8.11",
     "tus-js-client": "^4.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",
     "@uinaf/oxlint-config": "^1.0.5",
-    "electron": "^45.5.0",
+    "electron": "^43.8.13",
     "electron-builder": "^26.18.0",
     "knip": "^6.49.0",
     "typescript": "^7.0.2",
@@ -70,19 +69,13 @@
     ],
     "mac": {
       "category": "public.app-category.productivity",
-      "minimumSystemVersion": "13.0",
+      "minimumSystemVersion": "12.0",
       "artifactName": "Putio-Sync-${version}-${arch}-mac.${ext}",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
       "target": [
         {
           "target": "dmg",
-          "arch": [
-            "universal"
-          ]
-        },
-        {
-          "target": "zip",
           "arch": [
             "universal"
           ]

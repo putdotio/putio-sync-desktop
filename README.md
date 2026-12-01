@@ -18,7 +18,7 @@ Wraps the [`putio-sync`](https://github.com/putdotio/putio-sync) binary with a s
 
 ## Requirements
 
-- macOS 13 Ventura or later, on Apple Silicon or Intel.
+- macOS 12 Monterey or later, on Apple Silicon or Intel. This build never updates itself.
 - Windows 10 or later, 64-bit.
 
 Older macOS versions (10.10 to 12) can use [v1.2.5](https://github.com/putdotio/putio-sync-desktop/releases/tag/v1.2.5). It gets no fixes or updates.

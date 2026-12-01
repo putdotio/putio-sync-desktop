@@ -29,7 +29,6 @@ import {
 } from "electron";
 import log from "electron-log/main";
 import settings from "electron-settings";
-import { autoUpdater } from "electron-updater";
 import { Upload } from "tus-js-client";
 import { z } from "zod";
 
@@ -158,16 +157,6 @@ async function quitApp() {
   }
 }
 
-async function installUpdate() {
-  if (isQuitting) {
-    return;
-  }
-
-  isQuitting = true;
-  await stopActiveEngine();
-  autoUpdater.quitAndInstall(true, true);
-}
-
 const staticPath = app.isPackaged
   ? path.join(process.resourcesPath, "static")
   : path.join(app.getAppPath(), "static");
@@ -210,9 +199,6 @@ const API = new PutioAPI({ clientID: oauthClientID });
 const tusEndpoint = "https://upload.put.io/files/";
 
 let tray: Tray | null = null;
-let isLoginWindowOpen = false;
-let pendingUpdate = false;
-let checkingUpdate = false;
 
 log.info(`Starting putio-sync-desktop version: ${app.getVersion()}`);
 
@@ -581,8 +567,6 @@ async function startApp() {
       }
 
       case exitCodeAuthenticationError: {
-        isLoginWindowOpen = true;
-
         const window = new BrowserWindow({
           backgroundColor: "#333333",
           title: "Login to put.io",
@@ -597,11 +581,7 @@ async function startApp() {
         });
 
         window.on("closed", () => {
-          isLoginWindowOpen = false;
-
-          if (pendingUpdate) {
-            void installUpdate();
-          } else if (gotToken) {
+          if (gotToken) {
             void startApp();
           } else {
             void quitApp();
@@ -664,22 +644,6 @@ async function startApp() {
   });
 }
 
-async function checkUpdate() {
-  if (checkingUpdate) {
-    return;
-  }
-
-  checkingUpdate = true;
-
-  try {
-    const result = await autoUpdater.checkForUpdates();
-    await result?.downloadPromise;
-  } catch (err) {
-    log.error("Update failed:", err);
-    checkingUpdate = false;
-  }
-}
-
 function moveToApplicationsFolder(): boolean {
   if (!isProduction || process.platform !== "darwin" || app.isInApplicationsFolder()) {
     return false;
@@ -691,7 +655,6 @@ function moveToApplicationsFolder(): boolean {
     buttons: ["Move to Applications", "Not Now"],
     cancelId: 1,
     defaultId: 0,
-    detail: "Putio Sync can't update itself outside the Applications folder.",
     message: "Move Putio Sync to the Applications folder?",
     type: "question",
   });
@@ -735,17 +698,6 @@ function onAppReady() {
   });
 
   void startApp();
-
-  if (isProduction) {
-    void checkUpdate();
-
-    setInterval(
-      () => {
-        void checkUpdate();
-      },
-      10 * 60 * 1000,
-    );
-  }
 }
 
 async function restoreToken() {
@@ -755,32 +707,6 @@ async function restoreToken() {
     API.setToken(token);
   }
 }
-
-autoUpdater.logger = log;
-
-autoUpdater.on("error", () => {
-  checkingUpdate = false;
-});
-
-autoUpdater.on("update-not-available", () => {
-  checkingUpdate = false;
-});
-
-autoUpdater.on("update-downloaded", () => {
-  log.warn("Update downloaded, application will be quit for update.");
-
-  if (isLoginWindowOpen) {
-    pendingUpdate = true;
-  } else {
-    void installUpdate();
-  }
-});
-
-autoUpdater.on("download-progress", (progressObj) => {
-  log.info(
-    `Update download speed: ${(progressObj.bytesPerSecond / 1024).toFixed()} KBps, downloaded: ${progressObj.percent.toFixed(2)} %`,
-  );
-});
 
 app.on("window-all-closed", () => {});
 
