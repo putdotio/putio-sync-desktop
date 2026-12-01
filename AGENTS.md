@@ -23,6 +23,8 @@
 - On macOS, Electron resolves `app.getPath("userData")` from the OS user database, ignoring `$HOME`. Launching a packaged build locally writes to `~/Library/Application Support/putio-sync-desktop/` and registers a login item on first run; clean both up after smoke testing.
 - `package.json` `build.files` excludes Sentry's unused build-time `@oxc-parser` bindings so `@electron/universal` skips host-only `.node` files.
 
+- The macOS floor is `build.mac.minimumSystemVersion` in `package.json`, and [`README.md`](./README.md) lists it. An Electron major bump can raise the floor ([Electron 44 dropped macOS 12](https://www.electronjs.org/docs/latest/breaking-changes)); update both in the same change.
+
 ## Delivery
 
 - Pull requests target `master`.
