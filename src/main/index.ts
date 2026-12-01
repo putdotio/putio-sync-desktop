@@ -53,6 +53,20 @@ let isQuitting = false;
 let activeChild: ChildProcess | null = null;
 let stoppingEngine: Promise<void> | null = null;
 
+function removeEnginePidFile(pid: number | undefined) {
+  if (!pid || !existsSync(enginePidPath)) {
+    return;
+  }
+
+  try {
+    if (Number.parseInt(readFileSync(enginePidPath, "utf8"), 10) === pid) {
+      rmSync(enginePidPath, { force: true });
+    }
+  } catch {
+    rmSync(enginePidPath, { force: true });
+  }
+}
+
 function stopActiveEngine(): Promise<void> {
   if (stoppingEngine) {
     return stoppingEngine;
@@ -65,7 +79,7 @@ function stopActiveEngine(): Promise<void> {
       activeChild = null;
     }
 
-    rmSync(enginePidPath, { force: true });
+    removeEnginePidFile(child?.pid);
 
     return Promise.resolve();
   }
@@ -87,7 +101,7 @@ function stopActiveEngine(): Promise<void> {
         activeChild = null;
       }
 
-      rmSync(enginePidPath, { force: true });
+      removeEnginePidFile(pid);
       resolve();
     };
 
@@ -520,7 +534,7 @@ async function startApp() {
       activeChild = null;
     }
 
-    rmSync(enginePidPath, { force: true });
+    removeEnginePidFile(child.pid);
     void quitApp();
   });
 
@@ -538,7 +552,7 @@ async function startApp() {
       activeChild = null;
     }
 
-    rmSync(enginePidPath, { force: true });
+    removeEnginePidFile(child.pid);
 
     if (isQuitting) {
       return;
