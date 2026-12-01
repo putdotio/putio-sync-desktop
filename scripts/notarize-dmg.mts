@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 import { z } from "zod";
 
@@ -96,7 +96,7 @@ export default async function artifactBuildCompleted(
   execFileSync("codesign", signArgs, { stdio: "inherit" });
   execFileSync("codesign", ["--verify", "--verbose=2", event.file], { stdio: "inherit" });
 
-  const submitOutput = execFileSync(
+  const submit = spawnSync(
     "xcrun",
     [
       "notarytool",
@@ -109,13 +109,27 @@ export default async function artifactBuildCompleted(
       "--issuer",
       credentials.apiIssuer,
       "--wait",
+      "--timeout",
+      "30m",
       "--output-format",
       "json",
     ],
     { encoding: "utf8" },
   );
 
-  const result = NotaryResultSchema.parse(JSON.parse(submitOutput));
+  if (submit.error) {
+    throw new Error(`notarytool submit failed to start for ${event.file}: ${submit.error.message}`);
+  }
+
+  let result: z.infer<typeof NotaryResultSchema>;
+
+  try {
+    result = NotaryResultSchema.parse(JSON.parse(submit.stdout));
+  } catch {
+    throw new Error(
+      `notarytool submit failed for ${event.file} (exit ${submit.status}): ${submit.stderr || submit.stdout}`,
+    );
+  }
 
   if (result.status !== "Accepted") {
     try {

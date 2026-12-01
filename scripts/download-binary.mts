@@ -1,6 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { platform, tmpdir } from "node:os";
 import path from "node:path";
 
@@ -9,36 +17,17 @@ import { z } from "zod";
 const REPO = "putdotio/putio-sync";
 const BIN_DIR = path.join("static", "bin");
 
-const LatestReleaseSchema = z.object({
-  tag_name: z.string().startsWith("v"),
+const PackageSchema = z.object({
+  config: z.object({ putioSyncVersion: z.string().regex(/^\d+\.\d+\.\d+$/) }),
 });
 
-async function getLatestVersion(): Promise<string> {
+function getVersion(): string {
   if (process.env.PUTIO_SYNC_VERSION) {
     return process.env.PUTIO_SYNC_VERSION.replace(/^v/, "");
   }
 
-  const url = `https://api.github.com/repos/${REPO}/releases/latest`;
-  console.log(`Getting latest release from: ${url}`);
-
-  const headers = new Headers({ "User-Agent": "putio-sync-desktop" });
-  const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
-
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-
-  const response = await fetch(url, { headers });
-
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch latest release (${response.status}): ${await response.text()}`,
-    );
-  }
-
-  const data = LatestReleaseSchema.parse(await response.json());
-
-  return data.tag_name.slice(1);
+  return PackageSchema.parse(JSON.parse(readFileSync("package.json", "utf8"))).config
+    .putioSyncVersion;
 }
 
 async function fetchChecksums(version: string): Promise<Map<string, string>> {
@@ -112,7 +101,7 @@ function extractBinary(archivePath: string, extractDir: string, binaryName: stri
 
 mkdirSync(BIN_DIR, { recursive: true });
 
-const version = await getLatestVersion();
+const version = getVersion();
 
 console.log(`Downloading putio-sync binary version: ${version}`);
 

@@ -16,6 +16,13 @@
 
 Wraps the [`putio-sync`](https://github.com/putdotio/putio-sync) binary with a system tray menu, OAuth login, drag-and-drop transfers, and automatic updates.
 
+## Requirements
+
+- macOS 13 Ventura or later, on Apple Silicon or Intel.
+- Windows 10 or later, 64-bit.
+
+Older macOS versions (10.10 to 12) can use [v1.2.5](https://github.com/putdotio/putio-sync-desktop/releases/tag/v1.2.5). It gets no fixes or updates.
+
 ## Install
 
 ### macOS
