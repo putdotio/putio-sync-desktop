@@ -263,6 +263,17 @@ jobs:
               exit 1
             fi
           done
+          for manifest in latest-mac.yml latest.yml; do
+            urls="$(gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$manifest" --output - | sed -n 's/^ *- url: //p')"
+            for url in $urls; do
+              for name in "$url" "$url.blockmap"; do
+                if ! grep -Fxq -e "$name" <<<"$assets"; then
+                  echo "$manifest needs $name, which $TAG lacks" >&2
+                  exit 1
+                fi
+              done
+            done
+          done
           newest="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases -L1 --json tagName --jq '.[0].tagName // empty')"
           if [[ -z "$newest" || "$TAG" == "$newest" || "$(printf '%s\n' "$newest" "$TAG" | sort -V | tail -n1)" == "$TAG" ]]; then
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

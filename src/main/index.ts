@@ -5,6 +5,8 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -56,11 +58,15 @@ async function quitApp() {
 
   isQuitting = true;
 
-  if (sentryDsn) {
-    await closeSentry(2000);
+  try {
+    if (sentryDsn) {
+      await closeSentry(2000);
+    }
+  } catch (err) {
+    log.error("Failed to flush Sentry before quit:", err);
+  } finally {
+    app.quit();
   }
-
-  app.quit();
 }
 
 const staticPath = app.isPackaged
@@ -76,6 +82,8 @@ const iconPath = path.join(
 const host = "127.0.0.1";
 const logPath = log.transports.file.getFile().path;
 const binPath = path.join(staticPath, "bin");
+const enginePidPath = path.join(app.getPath("userData"), "putio-sync.pid");
+const engineStopTimeoutMs = 5000;
 const exitCodeConfigError = 10;
 const exitCodeAuthenticationError = 11;
 const oauthClientID = 4865;
@@ -273,6 +281,38 @@ function handleDropFiles(files: Array<string>) {
   upload.start();
 }
 
+function isEngineProcess(pid: number): boolean {
+  const result =
+    process.platform === "win32"
+      ? spawnSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8" })
+      : spawnSync("ps", ["-p", String(pid), "-o", "comm="], { encoding: "utf8" });
+
+  const name = (result.stdout ?? "").trim().split(",")[0]?.replaceAll('"', "") ?? "";
+
+  return path.basename(name) === exe;
+}
+
+function stopOrphanedEngine() {
+  if (!existsSync(enginePidPath)) {
+    return;
+  }
+
+  const pid = Number.parseInt(readFileSync(enginePidPath, "utf8"), 10);
+  rmSync(enginePidPath, { force: true });
+
+  if (!Number.isInteger(pid) || pid <= 0 || !isEngineProcess(pid)) {
+    return;
+  }
+
+  log.warn(`Stopping orphaned putio-sync process ${pid}`);
+
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch (err) {
+    log.error(`Failed to stop orphaned putio-sync process ${pid}:`, err);
+  }
+}
+
 async function startApp() {
   const port = await getFreePort(host);
 
@@ -317,6 +357,14 @@ async function startApp() {
 
   const token = await getStoredToken();
 
+  if (isQuitting) {
+    clearInterval(timer);
+
+    return;
+  }
+
+  stopOrphanedEngine();
+
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PUTIO_Password: `token/${token}`,
@@ -325,18 +373,32 @@ async function startApp() {
 
   const child = spawn(binFile, [], { env, stdio: ["ignore", "ignore", "pipe"] });
 
-  const killChild = () => {
-    if (!child.killed) {
-      child.kill("SIGKILL");
+  if (child.pid) {
+    mkdirSync(path.dirname(enginePidPath), { recursive: true });
+    writeFileSync(enginePidPath, String(child.pid));
+  }
+
+  const stopChild = (event: ElectronEvent) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      return;
     }
+
+    event.preventDefault();
+    child.once("exit", () => {
+      app.quit();
+    });
+    child.kill("SIGTERM");
+    setTimeout(() => {
+      child.kill("SIGKILL");
+    }, engineStopTimeoutMs).unref();
   };
 
-  app.once("before-quit", killChild);
+  app.once("before-quit", stopChild);
 
   child.on("error", (err) => {
     log.error(`Failed to spawn ${binFile}:`, err);
     clearInterval(timer);
-    app.off("before-quit", killChild);
+    app.off("before-quit", stopChild);
     void quitApp();
   });
 
@@ -350,7 +412,8 @@ async function startApp() {
   const handleChildClose = async (code: number | null) => {
     log.error(`child process exited with code ${code}`);
     clearInterval(timer);
-    app.off("before-quit", killChild);
+    app.off("before-quit", stopChild);
+    rmSync(enginePidPath, { force: true });
 
     switch (code) {
       case exitCodeConfigError: {
@@ -464,13 +527,46 @@ async function checkUpdate() {
   checkingUpdate = true;
 
   try {
-    await autoUpdater.checkForUpdates();
-  } catch {
+    const result = await autoUpdater.checkForUpdates();
+    await result?.downloadPromise;
+  } catch (err) {
+    log.error("Update failed:", err);
     checkingUpdate = false;
   }
 }
 
+function moveToApplicationsFolder(): boolean {
+  if (!isProduction || process.platform !== "darwin" || app.isInApplicationsFolder()) {
+    return false;
+  }
+
+  const choice = dialog.showMessageBoxSync({
+    buttons: ["Move to Applications", "Not Now"],
+    cancelId: 1,
+    defaultId: 0,
+    detail: "Putio Sync can't update itself outside the Applications folder.",
+    message: "Move Putio Sync to the Applications folder?",
+    type: "question",
+  });
+
+  if (choice !== 0) {
+    return false;
+  }
+
+  try {
+    return app.moveToApplicationsFolder();
+  } catch (err) {
+    log.error("Failed to move to Applications folder:", err);
+
+    return false;
+  }
+}
+
 function onAppReady() {
+  if (moveToApplicationsFolder()) {
+    return;
+  }
+
   void restoreToken();
 
   if (isProduction && !settings.getSync("setAutoLaunch")) {
@@ -541,7 +637,14 @@ autoUpdater.on("download-progress", (progressObj) => {
 
 app.on("window-all-closed", () => {});
 
+app.on("before-quit", () => {
+  isQuitting = true;
+});
+
 if (app.requestSingleInstanceLock()) {
+  app.on("second-instance", () => {
+    tray?.popUpContextMenu();
+  });
   app.on("ready", onAppReady);
 } else {
   log.warn("An instance of Putio Sync is already running. Quitting this instance.");

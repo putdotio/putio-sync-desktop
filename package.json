@@ -41,6 +41,9 @@
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },
+  "config": {
+    "putioSyncVersion": "2.1.4"
+  },
   "engines": {
     "node": ">=22.12.0"
   },
@@ -68,6 +71,7 @@
     "mac": {
       "category": "public.app-category.productivity",
       "minimumSystemVersion": "13.0",
+      "artifactName": "Putio-Sync-${version}-${arch}-mac.${ext}",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
       "target": [
@@ -89,6 +93,7 @@
       }
     },
     "dmg": {
+      "artifactName": "Putio-Sync-${version}-${arch}.${ext}",
       "writeUpdateInfo": false
     },
     "win": {

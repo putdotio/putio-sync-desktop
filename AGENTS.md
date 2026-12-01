@@ -10,7 +10,7 @@
 
 - Setup, worktrees included: `pnpm install --frozen-lockfile`, then `pnpm exec vp config`.
 - Gate: `pnpm exec vp run verify`
-- Binary fetch: `pnpm exec vp run downloadBinary` (uses `GH_TOKEN` or `GITHUB_TOKEN` when set; `PUTIO_SYNC_VERSION` overrides the tag)
+- Binary fetch: `pnpm exec vp run downloadBinary` (`config.putioSyncVersion` in `package.json` pins the version; `PUTIO_SYNC_VERSION` overrides it)
 - Local unsigned package: `pnpm exec vp run dist`
 
 ## Proof

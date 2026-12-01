@@ -11,7 +11,7 @@ pnpm exec vp config
 
 ## Run Locally
 
-Download the latest [`putio-sync`](https://github.com/putdotio/putio-sync) binary first (set `GH_TOKEN` if GitHub rate-limits unauthenticated requests):
+Download the [`putio-sync`](https://github.com/putdotio/putio-sync) binary pinned in `config.putioSyncVersion` first:
 
 ```bash
 pnpm exec vp run downloadBinary
