@@ -117,6 +117,10 @@ export default async function artifactBuildCompleted(
     { encoding: "utf8" },
   );
 
+  if (submit.error) {
+    throw new Error(`notarytool submit failed to start for ${event.file}: ${submit.error.message}`);
+  }
+
   let result: z.infer<typeof NotaryResultSchema>;
 
   try {

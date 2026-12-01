@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import {
   closeSync,
   createReadStream,
@@ -50,6 +50,79 @@ if (sentryDsn) {
 }
 
 let isQuitting = false;
+let activeChild: ChildProcess | null = null;
+let stoppingEngine: Promise<void> | null = null;
+
+function stopActiveEngine(): Promise<void> {
+  if (stoppingEngine) {
+    return stoppingEngine;
+  }
+
+  const child = activeChild;
+
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) {
+    if (activeChild === child) {
+      activeChild = null;
+    }
+
+    rmSync(enginePidPath, { force: true });
+
+    return Promise.resolve();
+  }
+
+  const pid = child.pid;
+
+  stoppingEngine = new Promise<void>((resolve) => {
+    let settled = false;
+
+    const finish = () => {
+      if (settled) {
+        return;
+      }
+
+      settled = true;
+      clearTimeout(killTimer);
+
+      if (activeChild === child) {
+        activeChild = null;
+      }
+
+      rmSync(enginePidPath, { force: true });
+      resolve();
+    };
+
+    const killTimer = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) {
+        try {
+          child.kill("SIGKILL");
+        } catch (err) {
+          log.error("Failed to force-kill putio-sync:", err);
+        }
+      }
+
+      setTimeout(finish, 500).unref();
+    }, engineStopTimeoutMs);
+
+    killTimer.unref();
+
+    child.once("exit", finish);
+
+    try {
+      const signaled = child.kill("SIGTERM");
+
+      if (!signaled && !isProcessAlive(pid)) {
+        finish();
+      }
+    } catch (err) {
+      log.error("Failed to stop putio-sync:", err);
+      finish();
+    }
+  }).finally(() => {
+    stoppingEngine = null;
+  });
+
+  return stoppingEngine;
+}
 
 async function quitApp() {
   if (isQuitting) {
@@ -59,14 +132,26 @@ async function quitApp() {
   isQuitting = true;
 
   try {
+    await stopActiveEngine();
+
     if (sentryDsn) {
       await closeSentry(2000);
     }
   } catch (err) {
-    log.error("Failed to flush Sentry before quit:", err);
+    log.error("Failed to clean up before quit:", err);
   } finally {
     app.quit();
   }
+}
+
+async function installUpdate() {
+  if (isQuitting) {
+    return;
+  }
+
+  isQuitting = true;
+  await stopActiveEngine();
+  autoUpdater.quitAndInstall(true, true);
 }
 
 const staticPath = app.isPackaged
@@ -282,17 +367,33 @@ function handleDropFiles(files: Array<string>) {
 }
 
 function isEngineProcess(pid: number): boolean {
-  const result =
-    process.platform === "win32"
-      ? spawnSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8" })
-      : spawnSync("ps", ["-p", String(pid), "-o", "comm="], { encoding: "utf8" });
+  if (process.platform === "win32") {
+    const result = spawnSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], {
+      encoding: "utf8",
+    });
 
-  const name = (result.stdout ?? "").trim().split(",")[0]?.replaceAll('"', "") ?? "";
+    const name = (result.stdout ?? "").trim().split(",")[0]?.replaceAll('"', "") ?? "";
+
+    return path.basename(name) === exe;
+  }
+
+  const result = spawnSync("ps", ["-p", String(pid), "-o", "comm="], { encoding: "utf8" });
+  const name = (result.stdout ?? "").trim();
 
   return path.basename(name) === exe;
 }
 
-function stopOrphanedEngine() {
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+
+    return true;
+  } catch (err) {
+    return err instanceof Error && "code" in err && err.code === "EPERM";
+  }
+}
+
+async function stopOrphanedEngine(): Promise<void> {
   if (!existsSync(enginePidPath)) {
     return;
   }
@@ -310,6 +411,32 @@ function stopOrphanedEngine() {
     process.kill(pid, "SIGTERM");
   } catch (err) {
     log.error(`Failed to stop orphaned putio-sync process ${pid}:`, err);
+
+    return;
+  }
+
+  const deadline = Date.now() + engineStopTimeoutMs;
+
+  while (Date.now() < deadline) {
+    if (!isProcessAlive(pid)) {
+      return;
+    }
+
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 100);
+    });
+  }
+
+  if (!isProcessAlive(pid) || !isEngineProcess(pid)) {
+    return;
+  }
+
+  log.warn(`Force-killing orphaned putio-sync process ${pid}`);
+
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (err) {
+    log.error(`Failed to force-kill orphaned putio-sync process ${pid}:`, err);
   }
 }
 
@@ -363,7 +490,13 @@ async function startApp() {
     return;
   }
 
-  stopOrphanedEngine();
+  await stopOrphanedEngine();
+
+  if (isQuitting) {
+    clearInterval(timer);
+
+    return;
+  }
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -372,33 +505,22 @@ async function startApp() {
   };
 
   const child = spawn(binFile, [], { env, stdio: ["ignore", "ignore", "pipe"] });
+  activeChild = child;
 
   if (child.pid) {
     mkdirSync(path.dirname(enginePidPath), { recursive: true });
     writeFileSync(enginePidPath, String(child.pid));
   }
 
-  const stopChild = (event: ElectronEvent) => {
-    if (child.exitCode !== null || child.signalCode !== null) {
-      return;
-    }
-
-    event.preventDefault();
-    child.once("exit", () => {
-      app.quit();
-    });
-    child.kill("SIGTERM");
-    setTimeout(() => {
-      child.kill("SIGKILL");
-    }, engineStopTimeoutMs).unref();
-  };
-
-  app.once("before-quit", stopChild);
-
   child.on("error", (err) => {
     log.error(`Failed to spawn ${binFile}:`, err);
     clearInterval(timer);
-    app.off("before-quit", stopChild);
+
+    if (activeChild === child) {
+      activeChild = null;
+    }
+
+    rmSync(enginePidPath, { force: true });
     void quitApp();
   });
 
@@ -410,10 +532,19 @@ async function startApp() {
   });
 
   const handleChildClose = async (code: number | null) => {
-    log.error(`child process exited with code ${code}`);
     clearInterval(timer);
-    app.off("before-quit", stopChild);
+
+    if (activeChild === child) {
+      activeChild = null;
+    }
+
     rmSync(enginePidPath, { force: true });
+
+    if (isQuitting) {
+      return;
+    }
+
+    log.error(`child process exited with code ${code}`);
 
     switch (code) {
       case exitCodeConfigError: {
@@ -455,7 +586,7 @@ async function startApp() {
           isLoginWindowOpen = false;
 
           if (pendingUpdate) {
-            autoUpdater.quitAndInstall(true, true);
+            void installUpdate();
           } else if (gotToken) {
             void startApp();
           } else {
@@ -539,6 +670,8 @@ function moveToApplicationsFolder(): boolean {
   if (!isProduction || process.platform !== "darwin" || app.isInApplicationsFolder()) {
     return false;
   }
+
+  app.focus({ steal: true });
 
   const choice = dialog.showMessageBoxSync({
     buttons: ["Move to Applications", "Not Now"],
@@ -625,7 +758,7 @@ autoUpdater.on("update-downloaded", () => {
   if (isLoginWindowOpen) {
     pendingUpdate = true;
   } else {
-    autoUpdater.quitAndInstall(true, true);
+    void installUpdate();
   }
 });
 
@@ -637,8 +770,15 @@ autoUpdater.on("download-progress", (progressObj) => {
 
 app.on("window-all-closed", () => {});
 
-app.on("before-quit", () => {
+app.on("before-quit", (event) => {
   isQuitting = true;
+
+  if (activeChild?.pid && activeChild.exitCode === null && activeChild.signalCode === null) {
+    event.preventDefault();
+    void stopActiveEngine().finally(() => {
+      app.quit();
+    });
+  }
 });
 
 if (app.requestSingleInstanceLock()) {
