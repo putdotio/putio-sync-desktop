@@ -20,7 +20,8 @@
     "verify:binary": "node scripts/verify-dist.mts binary",
     "verify:dist": "node scripts/verify-dist.mts app",
     "dist": "vp pack && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
-    "downloadBinary": "node scripts/download-binary.mts"
+    "downloadBinary": "node scripts/download-binary.mts",
+    "stampUpdateFloor": "node scripts/stamp-update-floor.mts"
   },
   "dependencies": {
     "@putdotio/api-client": "^8.49.0",

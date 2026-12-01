@@ -240,6 +240,17 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           vp exec electron-builder "--$TARGET_PLATFORM" --publish always "--config.extraMetadata.version=$version"
 
+      - name: Stamp macOS floor into update manifest
+        if: ${{ matrix.platform == 'mac' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          vp run stampUpdateFloor
+          gh release upload "$TAG" release/latest-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
+
   finalize-release:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     needs: [release]
@@ -278,6 +289,10 @@ jobs:
               done
             done <<<"$urls"
           done
+          if ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest-mac.yml --output - | grep -Eq '^minimumSystemVersion: [0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "latest-mac.yml on $TAG lacks minimumSystemVersion" >&2
+            exit 1
+          fi
           newest="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases -L1 --json tagName --jq '.[0].tagName // empty')"
           if [[ -z "$newest" || "$TAG" == "$newest" || "$(printf '%s\n' "$newest" "$TAG" | sort -V | tail -n1)" == "$TAG" ]]; then
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
