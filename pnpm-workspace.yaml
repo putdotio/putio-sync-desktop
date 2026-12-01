@@ -1,6 +1,7 @@
 nodeLinker: hoisted
 
 overrides:
+  axios: 1.21.1
   vite: "catalog:"
 
 allowBuilds:
