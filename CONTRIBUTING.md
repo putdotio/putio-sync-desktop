@@ -11,7 +11,7 @@ pnpm exec vp config
 
 ## Run Locally
 
-Download the [`putio-sync`](https://github.com/putdotio/putio-sync) binary pinned in `config.putioSyncVersion` first:
+Download the [`putio-sync`](https://github.com/putdotio/putio-sync) binary pinned in `config.putioSyncVersion` first (set `PUTIO_SYNC_VERSION` to override):
 
 ```bash
 pnpm exec vp run downloadBinary
