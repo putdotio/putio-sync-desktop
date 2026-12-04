@@ -10,3 +10,4 @@ node_modules/
 
 # Log files
 *.log
+.claude/worktrees/
