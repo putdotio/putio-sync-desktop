@@ -80,10 +80,10 @@ jobs:
       - name: Verify
         run: vp run verify
 
-      - uses: putdotio/.github/.github/actions/links@e07dede03892f9b80fec82bf38afcd5f76b763b0 # v2.3.3
+      - uses: putdotio/.github/.github/actions/links@5f34c3a75a452ff6e72662483d657b50c3f8bc3a # v2.3.5
 
       - if: ${{ !cancelled() }}
-        uses: putdotio/.github/.github/actions/scan@e07dede03892f9b80fec82bf38afcd5f76b763b0 # v2.3.3
+        uses: putdotio/.github/.github/actions/scan@5f34c3a75a452ff6e72662483d657b50c3f8bc3a # v2.3.5
 
   build:
     if: ${{ !startsWith(github.ref, 'refs/tags/v') && needs.verify.outputs.package == 'true' }}
@@ -121,8 +121,6 @@ jobs:
         run: vp run compile
 
       - name: Download putio-sync binary
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: vp run downloadBinary
 
       - name: Verify universal putio-sync binary
@@ -202,8 +200,6 @@ jobs:
         run: vp run compile
 
       - name: Download putio-sync binary
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: vp run downloadBinary
 
       - name: Verify universal putio-sync binary
