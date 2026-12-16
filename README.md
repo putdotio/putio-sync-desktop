@@ -18,18 +18,16 @@ Wraps the [`putio-sync`](https://github.com/putdotio/putio-sync) binary with a s
 
 ## Requirements
 
-- macOS 13 Ventura or later, on Apple Silicon or Intel.
+- macOS 12 Monterey or later, on Apple Silicon or Intel. The latest release requires macOS 13.
 - Windows 10 or later, 64-bit.
-
-Older macOS versions (10.10 to 12) can use [v1.2.5](https://github.com/putdotio/putio-sync-desktop/releases/tag/v1.2.5). It gets no fixes or updates.
 
 ## Install
 
 ### macOS
 
-Universal binary for Apple Silicon and Intel Macs.
-
-1. Download the `.dmg` file from the [latest release](https://github.com/putdotio/putio-sync-desktop/releases/latest).
+1. Download the `.dmg` for your Mac:
+   - macOS 13 or later: [latest release](https://github.com/putdotio/putio-sync-desktop/releases/latest).
+   - macOS 12 Monterey: [v1.2.6](https://github.com/putdotio/putio-sync-desktop/releases/tag/v1.2.6). This build does not update automatically.
 2. Open the `.dmg` file and drag **Putio Sync** into **Applications**.
 3. Launch **Putio Sync** from **Applications**.
 
