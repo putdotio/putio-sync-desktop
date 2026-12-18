@@ -45,9 +45,6 @@
   "config": {
     "putioSyncVersion": "2.1.4"
   },
-  "engines": {
-    "node": ">=22.12.0"
-  },
   "packageManager": "pnpm@12.24.0",
   "build": {
     "appId": "io.put.sync.desktop",
