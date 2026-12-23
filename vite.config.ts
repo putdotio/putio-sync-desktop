@@ -1,4 +1,4 @@
-import uinaf, { env, ignorePatterns, options } from "@uinaf/oxlint-config/vite-plus";
+import uinaf, { env, ignorePatterns } from "@uinaf/oxlint-config/vite-plus";
 import { defineConfig } from "vite-plus";
 
 const repoIgnorePatterns = [...ignorePatterns, "release/**", "static/**"];
@@ -11,10 +11,6 @@ export default defineConfig({
     env,
     extends: [uinaf],
     ignorePatterns: repoIgnorePatterns,
-    options: {
-      ...options,
-      typeCheck: true,
-    },
     overrides: [
       {
         files: ["scripts/**"],
