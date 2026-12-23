@@ -42,7 +42,11 @@ const sentryDsn = process.env.SENTRY_DSN;
 
 if (sentryDsn) {
   log.info("Initializing Sentry");
-  initSentry({ debug: !isProduction, dsn: sentryDsn });
+  initSentry({
+    debug: !isProduction,
+    dsn: sentryDsn,
+    ignoreErrors: ["Cannot update while running on a read-only volume"],
+  });
 } else {
   process.on("unhandledRejection", (reason, promise) => {
     log.error("Unhandled Rejection at:", promise, "reason:", reason);
