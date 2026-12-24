@@ -81,10 +81,10 @@ jobs:
       - name: Verify
         run: vp run verify
 
-      - uses: putdotio/.github/.github/actions/links@5f34c3a75a452ff6e72662483d657b50c3f8bc3a # v2.3.5
+      - uses: putdotio/.github/.github/actions/links@78844d204dc880eb4bac08cae478e0741074690b # v6.0.1
 
       - if: ${{ !cancelled() }}
-        uses: putdotio/.github/.github/actions/scan@5f34c3a75a452ff6e72662483d657b50c3f8bc3a # v2.3.5
+        uses: putdotio/.github/.github/actions/scan@78844d204dc880eb4bac08cae478e0741074690b # v6.0.1
 
   build:
     if: ${{ !startsWith(github.ref, 'refs/tags/v') && needs.verify.outputs.package == 'true' }}
