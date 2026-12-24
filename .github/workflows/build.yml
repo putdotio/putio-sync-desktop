@@ -100,8 +100,10 @@ jobs:
         include:
           - os: macos-latest
             platform: mac
+            arch: universal
           - os: windows-2025
             platform: win
+            arch: x64
 
     steps:
       - name: Check out repository
@@ -134,7 +136,13 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
           TARGET_PLATFORM: ${{ matrix.platform }}
-        run: vp exec electron-builder "--$TARGET_PLATFORM" --publish never
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          targets=("--$TARGET_PLATFORM")
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            targets+=(--dir "--$TARGET_ARCH")
+          fi
+          vp exec electron-builder "${targets[@]}" --publish never
 
       - name: Verify universal macOS app
         if: ${{ matrix.platform == 'mac' }}
