@@ -84,7 +84,7 @@ jobs:
       - uses: putdotio/.github/.github/actions/links@78844d204dc880eb4bac08cae478e0741074690b # v6.0.1
 
       - if: ${{ !cancelled() }}
-        uses: putdotio/.github/.github/actions/scan@78844d204dc880eb4bac08cae478e0741074690b # v6.0.1
+        uses: putdotio/.github/.github/actions/scan@b592905d4dffd1104c883eff0703fc3034b73e18 # v6.1.0
 
   build:
     if: ${{ !startsWith(github.ref, 'refs/tags/v') && needs.verify.outputs.package == 'true' }}
@@ -296,7 +296,8 @@ jobs:
               done
             done <<<"$urls"
           done
-          if ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest-mac.yml --output - | grep -Eq '^minimumSystemVersion: [0-9]+\.[0-9]+\.[0-9]+$'; then
+          manifest="$(gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest-mac.yml --output -)"
+          if ! grep -Eq '^minimumSystemVersion: [0-9]+\.[0-9]+\.[0-9]+$' <<<"$manifest"; then
             echo "latest-mac.yml on $TAG lacks minimumSystemVersion" >&2
             exit 1
           fi
