@@ -33,7 +33,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^24.10.0",
+    "@types/node": "^26.0.0",
     "@uinaf/oxlint-config": "^1.0.6",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
