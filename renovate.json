@@ -1,4 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>putdotio/.github:renovate-vite-plus"]
+  "extends": ["github>putdotio/.github:renovate-vite-plus"],
+  "packageRules": [
+    {
+      "description": "Keep app types on Node 24 until Electron and the node24 build target move together.",
+      "matchPackageNames": ["@types/node"],
+      "allowedVersions": ">=24 <25"
+    }
+  ]
 }
