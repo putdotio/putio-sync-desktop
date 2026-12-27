@@ -11,6 +11,10 @@ export default defineConfig({
     env,
     extends: [uinaf],
     ignorePatterns: repoIgnorePatterns,
+    rules: {
+      "no-console": "error",
+      "unicorn/catch-error-name": "off",
+    },
     overrides: [
       {
         files: ["scripts/**"],
