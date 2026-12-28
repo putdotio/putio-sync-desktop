@@ -4,7 +4,7 @@
 
 - `putio-sync-desktop` is the Electron menubar wrapper around [`putio-sync`](https://github.com/putdotio/putio-sync) for macOS (`universal`) and Windows (`x64`) users.
 - Sync engine logic lives in [`putdotio/putio-sync`](https://github.com/putdotio/putio-sync).
-- Setup, run, and verify commands live in [`CONTRIBUTING.md`](./CONTRIBUTING.md) and [`package.json`](./package.json) (worktrees included: run `pnpm install --frozen-lockfile` and `pnpm exec vp config`).
+- Follow [Setup](./CONTRIBUTING.md#setup) in each worktree. See [Run Locally](./CONTRIBUTING.md#run-locally) and the scripts in [`package.json`](./package.json).
 
 ## Proof
 
