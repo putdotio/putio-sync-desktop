@@ -3,8 +3,6 @@ name: build
 on:
   pull_request:
   push:
-    branches:
-      - master
     tags:
       - "v*"
   workflow_dispatch:
@@ -21,59 +19,19 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      package: ${{ steps.lanes.outputs.package }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-
-      - name: Classify changed paths
-        id: filter
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          predicate-quantifier: every
-          filters: |
-            all:
-              - '**'
-            package:
-              - '**'
-              - '!**/*.md'
-              - '!.github/ISSUE_TEMPLATE/**'
-              - '!.github/{pull_request_template.md,actionlint.yaml,zizmor.yml}'
-              - '!{LICENSE,renovate.json,knip.json,.vite-hooks/**}'
-
-      - name: Decide packaging lane
-        id: lanes
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
-          ALL_COUNT: ${{ steps.filter.outputs.all_count }}
-          PACKAGE_CHANGED: ${{ steps.filter.outputs.package }}
-        run: |
-          set -euo pipefail
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            echo "package=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$EVENT_NAME" == "pull_request" && "$ALL_COUNT" != "$PR_CHANGED_FILES" ]]; then
-            echo "package=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$PACKAGE_CHANGED" == "true" ]]; then
-            echo "package=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "package=false" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Set up Vite+
         uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
         with:
           node-version-file: .node-version
           run-install: false
-          cache: true
+          cache: false
 
       - name: Install dependencies
         run: vp install --frozen-lockfile
@@ -87,7 +45,7 @@ jobs:
         uses: putdotio/.github/.github/actions/scan@b592905d4dffd1104c883eff0703fc3034b73e18 # v6.1.0
 
   build:
-    if: ${{ !startsWith(github.ref, 'refs/tags/v') && needs.verify.outputs.package == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/') }}
     needs: [verify]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -100,10 +58,8 @@ jobs:
         include:
           - os: ${{ vars.CI_RUNNER_MACOS || 'zci-macos' }}
             platform: mac
-            arch: universal
           - os: windows-2025
             platform: win
-            arch: x64
 
     steps:
       - name: Check out repository
@@ -116,7 +72,7 @@ jobs:
         with:
           node-version-file: .node-version
           run-install: false
-          cache: true
+          cache: false
 
       - name: Install dependencies
         run: vp install --frozen-lockfile
@@ -136,13 +92,7 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
           TARGET_PLATFORM: ${{ matrix.platform }}
-          TARGET_ARCH: ${{ matrix.arch }}
-        run: |
-          targets=("--$TARGET_PLATFORM")
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            targets+=(--dir "--$TARGET_ARCH")
-          fi
-          vp exec electron-builder "${targets[@]}" --publish never
+        run: vp exec electron-builder "--$TARGET_PLATFORM" --publish never
 
       - name: Verify universal macOS app
         if: ${{ matrix.platform == 'mac' }}
@@ -246,6 +196,10 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           vp exec electron-builder "--$TARGET_PLATFORM" --publish always "--config.extraMetadata.version=$version"
+
+      - name: Verify universal macOS app
+        if: ${{ matrix.platform == 'mac' }}
+        run: vp run verify:dist
 
       - name: Stamp macOS floor into update manifest
         if: ${{ matrix.platform == 'mac' }}
