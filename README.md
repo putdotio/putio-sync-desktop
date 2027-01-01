@@ -8,7 +8,6 @@
   <p>Menubar desktop app for macOS and Windows that syncs a local folder with put.io</p>
 
   <p>
-    <a href="https://github.com/putdotio/putio-sync-desktop/actions/workflows/build.yml?query=branch%3Amaster" style="text-decoration:none;"><img src="https://img.shields.io/github/actions/workflow/status/putdotio/putio-sync-desktop/build.yml?branch=master&style=flat&label=ci&colorA=000000&colorB=000000" alt="CI"></a>
     <a href="https://github.com/putdotio/putio-sync-desktop/releases/latest" style="text-decoration:none;"><img src="https://img.shields.io/github/v/release/putdotio/putio-sync-desktop?style=flat&label=release&colorA=000000&colorB=000000" alt="Latest release"></a>
     <a href="https://github.com/putdotio/putio-sync-desktop/blob/master/LICENSE" style="text-decoration:none;"><img src="https://img.shields.io/github/license/putdotio/putio-sync-desktop?style=flat&label=license&colorA=000000&colorB=000000" alt="License"></a>
   </p>
