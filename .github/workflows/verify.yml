@@ -36,7 +36,7 @@ jobs:
       - name: Verify
         run: vp run verify
 
-      - uses: putdotio/.github/.github/actions/links@b592905d4dffd1104c883eff0703fc3034b73e18 # v6.1.0
+      - uses: putdotio/.github/.github/actions/links@ef47aff02f62a024c8137af9c84062cd9db31ed8 # v8.0.0
 
       - if: ${{ !cancelled() }}
-        uses: putdotio/.github/.github/actions/scan@b592905d4dffd1104c883eff0703fc3034b73e18 # v6.1.0
+        uses: putdotio/.github/.github/actions/scan@ef47aff02f62a024c8137af9c84062cd9db31ed8 # v8.0.0
