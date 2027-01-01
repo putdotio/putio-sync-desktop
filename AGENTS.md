@@ -19,5 +19,5 @@
 
 ## Delivery
 
-- Pull requests target `master` and run only `verify`. CI first packages the app when a `v*` tag starts the [release](./.github/workflows/build.yml), so package locally before you merge an app or packaging change.
-- A failed package or `verify:dist` leaves the GitHub release as a draft. Fix it on `master` and push a new tag.
+- Pull requests target `master` and run only `verify`. Before you tag an app or packaging change, try the unsigned Mac and Windows build: `gh workflow run build.yml --ref <branch>`. It publishes nothing.
+- A `v*` tag starts the [release](./.github/workflows/build.yml). A failed package or `verify:dist` leaves the GitHub release as a draft. Fix it on `master` and push a new tag.
