@@ -310,7 +310,7 @@ function isMagnetLink(s: string) {
   return s.startsWith("magnet:");
 }
 
-function isURL(s: string) {
+function isURL(s: number) {
   return s.startsWith("http://") || s.startsWith("https://");
 }
 
