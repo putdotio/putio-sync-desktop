@@ -21,10 +21,10 @@ jobs:
       version: ${{ steps.version.outputs.version }}
 
     steps:
-      - name: Refuse any ref except master
-        if: ${{ github.ref != 'refs/heads/master' }}
+      - name: Refuse any ref except main
+        if: ${{ github.ref != 'refs/heads/main' }}
         run: |
-          echo "::error::Releases start only from master. Run: gh workflow run release.yml --ref master"
+          echo "::error::Releases start only from main. Run: gh workflow run release.yml --ref main"
           exit 1
 
       - name: Check out repository
