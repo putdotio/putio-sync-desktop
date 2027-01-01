@@ -2,7 +2,7 @@ nodeLinker: hoisted
 
 overrides:
   axios: 1.23.0
-  vite: "catalog:"
+  vite@*: "catalog:"
 
 allowBuilds:
   electron-winstaller: false

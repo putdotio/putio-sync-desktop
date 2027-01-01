@@ -2,12 +2,13 @@
 
 ## Setup
 
-Use the Node version in [`.node-version`](./.node-version), then install dependencies and the Git hooks:
+Use the Node version in [`.node-version`](./.node-version), then install dependencies:
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm exec vp config
 ```
+
+This also sets up the commit hook, which formats and lints staged files.
 
 ## Run Locally
 
