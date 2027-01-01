@@ -1,0 +1,244 @@
+name: release
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+  queue: max
+
+permissions: {}
+
+jobs:
+  plan:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      previous: ${{ steps.version.outputs.previous }}
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Refuse any ref except master
+        if: ${{ github.ref != 'refs/heads/master' }}
+        run: |
+          echo "::error::Releases start only from master. Run: gh workflow run release.yml --ref master"
+          exit 1
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+        with:
+          node-version-file: .node-version
+          run-install: false
+          cache: false
+
+      - name: Pick the version
+        id: version
+        run: node scripts/next-version.mts >> "$GITHUB_OUTPUT"
+
+      - name: Say that there is nothing to release
+        if: ${{ steps.version.outputs.version == '' }}
+        env:
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+        run: echo "::notice::Nothing to release. This commit is already in a release, or has no feat, fix, perf or breaking change since $PREVIOUS."
+
+  verify:
+    if: ${{ needs.plan.outputs.version != '' }}
+    needs: [plan]
+    permissions:
+      contents: read
+    uses: $/.github/workflows/verify.yml
+
+  prepare-release:
+    if: ${{ needs.plan.outputs.version != '' }}
+    needs: [plan, verify]
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Create draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          TAG: v${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          leftovers="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft)"')"
+          while read -r id draft; do
+            [[ -n "$id" ]] || continue
+            if [[ "$draft" != "true" ]]; then
+              echo "$TAG is already published" >&2
+              exit 1
+            fi
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done <<<"$leftovers"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "${TAG#v}" --generate-notes --notes-start-tag "$PREVIOUS"
+
+  release:
+    needs: [plan, prepare-release]
+    environment: release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ${{ vars.CI_RUNNER_MACOS || 'zci-macos' }}
+            platform: mac
+          - os: windows-2025
+            platform: win
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+        with:
+          node-version-file: .node-version
+          run-install: false
+          cache: false
+
+      - name: Install dependencies
+        run: vp install --frozen-lockfile
+
+      - name: Compile
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: vp run compile
+
+      - name: Download putio-sync binary
+        run: vp run downloadBinary
+
+      - name: Verify universal putio-sync binary
+        if: ${{ matrix.platform == 'mac' }}
+        run: vp run verify:binary
+
+      - name: Prepare Apple notarization key
+        if: ${{ matrix.platform == 'mac' }}
+        shell: bash
+        env:
+          API_KEY: ${{ secrets.API_KEY }}
+          API_KEY_ID: ${{ secrets.API_KEY_ID }}
+          API_KEY_ISSUER_ID: ${{ secrets.API_KEY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          key_path="$RUNNER_TEMP/AuthKey_${API_KEY_ID}.p8"
+          umask 077
+          printf '%s\n' "$API_KEY" > "$key_path"
+          {
+            printf 'APPLE_API_KEY=%s\n' "$key_path"
+            printf 'APPLE_API_KEY_ID=%s\n' "$API_KEY_ID"
+            printf 'APPLE_API_ISSUER=%s\n' "$API_KEY_ISSUER_ID"
+          } >> "$GITHUB_ENV"
+
+      - name: Build and upload release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.plan.outputs.version }}
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          CSC_LINK: ${{ matrix.platform == 'mac' && secrets.MAC_CERTS || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.MAC_CERTS_PASSWORD || '' }}
+        run: |
+          set -euo pipefail
+          target="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')"
+          if [[ "$target" != "$GITHUB_SHA" ]]; then
+            echo "$TAG is not a draft for $GITHUB_SHA" >&2
+            exit 1
+          fi
+          vp exec electron-builder "--$TARGET_PLATFORM" --publish always "--config.extraMetadata.version=${TAG#v}"
+
+      - name: Verify universal macOS app
+        if: ${{ matrix.platform == 'mac' }}
+        run: vp run verify:dist
+
+      - name: Stamp macOS floor into update manifest
+        if: ${{ matrix.platform == 'mac' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          vp run stampUpdateFloor
+          gh release upload "$TAG" release/latest-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
+
+  finalize-release:
+    needs: [plan, release]
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Verify assets and publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          target="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')"
+          if [[ "$target" != "$GITHUB_SHA" ]]; then
+            echo "$TAG is not a draft for $GITHUB_SHA" >&2
+            exit 1
+          fi
+          assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          for required in latest-mac.yml latest.yml "-universal.dmg" ".exe"; do
+            if ! grep -Fq -e "$required" <<<"$assets"; then
+              echo "Missing expected asset matching $required on $TAG" >&2
+              exit 1
+            fi
+          done
+          for manifest in latest-mac.yml latest.yml; do
+            urls="$(gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$manifest" --output - | sed -n 's/^ *- url: //p')"
+            if [[ -z "$urls" ]]; then
+              echo "$manifest lists no update URLs on $TAG" >&2
+              exit 1
+            fi
+            while IFS= read -r url; do
+              for name in "$url" "$url.blockmap"; do
+                if ! grep -Fxq -e "$name" <<<"$assets"; then
+                  echo "$manifest needs $name, which $TAG lacks" >&2
+                  exit 1
+                fi
+              done
+            done <<<"$urls"
+          done
+          manifest="$(gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest-mac.yml --output -)"
+          if ! grep -Eq '^minimumSystemVersion: [0-9]+\.[0-9]+\.[0-9]+$' <<<"$manifest"; then
+            echo "latest-mac.yml on $TAG lacks minimumSystemVersion" >&2
+            exit 1
+          fi
+          latest=false
+          newest="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName' | sort -V | tail -n1)"
+          if [[ "$(printf '%s\n' "$newest" "$TAG" | sort -V | tail -n1)" == "$TAG" ]]; then
+            latest=true
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft=false --latest="$latest"
+          tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
+          if [[ "$tagged" != "$GITHUB_SHA" ]]; then
+            echo "$TAG points to $tagged, expected $GITHUB_SHA" >&2
+            exit 1
+          fi
