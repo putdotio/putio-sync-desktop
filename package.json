@@ -12,16 +12,17 @@
   "main": "dist/main/index.js",
   "scripts": {
     "dev": "vp pack && electron .",
-    "compile": "vp pack",
-    "check": "vp check .",
-    "fmt": "vp fmt .",
-    "check:dead-code": "knip",
-    "verify": "knip && vp check . && vp pack",
+    "build": "vp pack",
+    "check": "vp check",
+    "format": "vp fmt",
+    "knip": "knip",
+    "verify": "knip && vp check && vp pack",
     "verify:binary": "node scripts/verify-dist.mts binary",
     "verify:dist": "node scripts/verify-dist.mts app",
     "dist": "vp pack && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
     "downloadBinary": "node scripts/download-binary.mts",
-    "stampUpdateFloor": "node scripts/stamp-update-floor.mts"
+    "stampUpdateFloor": "node scripts/stamp-update-floor.mts",
+    "prepare": "vp config --no-agent"
   },
   "dependencies": {
     "@putdotio/api-client": "^8.49.0",
@@ -39,7 +40,6 @@
     "electron-builder": "^26.18.0",
     "knip": "^6.49.0",
     "typescript": "^7.0.2",
-    "vite": "catalog:",
     "vite-plus": "catalog:"
   },
   "config": {

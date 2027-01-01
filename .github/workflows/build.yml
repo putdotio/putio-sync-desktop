@@ -38,14 +38,10 @@ jobs:
         uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
         with:
           node-version-file: .node-version
-          run-install: false
           cache: false
 
-      - name: Install dependencies
-        run: vp install --frozen-lockfile
-
       - name: Compile
-        run: vp run compile
+        run: vp run build
 
       - name: Download putio-sync binary
         run: vp run downloadBinary
